@@ -33,7 +33,7 @@
   function toast(msg, isError = false) {
     const el = document.getElementById('toast-box');
     el.textContent = msg;
-    el.style.borderLeftColor = isError ? '#dc2626' : '#f7a400';
+    el.style.borderLeftColor = isError ? '#dc2626' : '#e4ee6b';
     el.classList.remove('hide');
     clearTimeout(toast._t);
     toast._t = setTimeout(() => el.classList.add('hide'), 3000);
@@ -76,7 +76,9 @@
 
   function showShell(user) {
     state.user = user;
-    document.getElementById('admin-user-pill').textContent = user.username;
+    document.getElementById('admin-user-pill').textContent = user.username.charAt(0).toUpperCase();
+    document.getElementById('admin-user-pill').title = user.username;
+    api('/api/admin/dashboard').then((d) => setBadges(d.stats)).catch(() => {});
     document.getElementById('login-screen').classList.add('hide');
     document.getElementById('admin-shell').classList.remove('hide');
     switchTab(state.tab);
@@ -150,6 +152,7 @@
   async function switchTab(tab) {
     state.tab = tab;
     document.getElementById('topbar-title').textContent = TAB_TITLES[tab] || 'SIDJONG';
+    document.getElementById('topbar-date').textContent = new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Africa/Dakar' });
     document.querySelectorAll('.nav-item[data-tab]').forEach((b) =>
       b.classList.toggle('active', b.dataset.tab === tab)
     );
@@ -169,95 +172,112 @@
     const content = document.getElementById('admin-content');
     const data = await api('/api/admin/dashboard');
     const s = data.stats;
+    setBadges(s);
 
-    const stat = (label, icon, value, sub) => `
-        <div class="stat-card">
-          <div class="stat-label">${label}<span>${window.icon(icon, 18, 1.8)}</span></div>
-          <div class="stat-value">${value}</div>
-          <div class="stat-sub">${sub}</div>
-        </div>`;
+    const kpi = (label, value, unit = '') => `
+      <div class="kpi">
+        <div class="kpi-label">${label}</div>
+        <div class="kpi-value">${value}${unit ? `<small>${unit}</small>` : ''}</div>
+      </div>`;
+    const go = (tab, label) =>
+      `<button type="button" class="round-btn" data-go="${tab}" aria-label="${label}" title="${label}">${window.icon('arrowUpRight', 16)}</button>`;
+    const head = (title, sub, tab, label) => `
+      <div class="card-head"><div><h3>${title}</h3><p>${sub}</p></div>${go(tab, label)}</div>`;
+
+    // Orders per day: busiest day dark, today lime
+    const max = Math.max(1, ...data.daily.map((d) => d.orders));
+    const bars = data.daily
+      .map((d, i) => {
+        const isToday = i === data.daily.length - 1;
+        const tone = isToday ? 'lime' : d.orders === 0 ? 'empty' : d.orders === max ? 'dark' : d.orders > max / 2 ? 'mid' : 'light';
+        return `
+          <div class="bar-col ${isToday ? 'today' : ''}" title="${d.date}: ${d.orders} pedido(s)">
+            <div class="bar-track"><div class="bar ${tone}" style="height:${d.orders ? Math.max(24, (d.orders / max) * 100) : 100}%">${d.orders || ''}</div></div>
+            <span>${d.date.slice(8)}/${d.date.slice(5, 7)}</span>
+          </div>`;
+      })
+      .join('');
+    const periodTotal = data.daily.reduce((sum, d) => sum + d.orders, 0);
+
+    const tones = ['dark', 'mid', 'light', 'pale'];
+    const tiles = data.category_sales
+      .map((c, i) => `<div class="tile ${tones[i]}"><span>${esc(c.name)}</span><b>${c.units}</b></div>`)
+      .join('');
+
+    const paid = Object.entries(data.payments).sort((x, y) => y[1] - x[1]);
+    const paidTotal = paid.reduce((sum, [, n]) => sum + n, 0);
+    const payTiles = paidTotal
+      ? `<div class="pay-map">${paid
+          .map(([method, n], i) => `<div class="tile ${['dark', 'mid', 'lime'][i]}"><b>${Math.round((n / paidTotal) * 100)}%</b><span>${PAY_METHOD_LABELS[method]}</span></div>`)
+          .join('')}</div>`
+      : '<p class="card-empty">Sin pedidos todavía.</p>';
+
+    const orders = data.recent_orders.slice(0, 4)
+      .map((o) => {
+        const [lbl, cls] = ORDER_STATUS_LABELS[o.order_status] || [o.order_status, 'pill-navy'];
+        const initials = o.customer_name.split(/\s+/).slice(0, 2).map((w) => w.charAt(0)).join('').toUpperCase();
+        return `
+          <li>
+            <span class="when">${esc((o.created_at || '').slice(11, 16))}<small>${esc((o.created_at || '').slice(8, 10))}/${esc((o.created_at || '').slice(5, 7))}</small></span>
+            <span class="avatar">${esc(initials)}</span>
+            <strong>${esc(o.customer_name)}</strong>
+            <span class="extra">${esc(PAY_METHOD_LABELS[o.payment_method] || o.payment_method)}</span>
+            <span class="extra">${esc(o.zone_name)}</span>
+            <span class="amount">${esc(fcfa(o.total_xof))}<span class="pill ${cls}">${esc(lbl)}</span></span>
+          </li>`;
+      })
+      .join('');
+
+    const low = data.low_stock
+      .map((p) => `<li><img class="thumb" src="${esc(p.image_url || '/images/cat-mobile.png')}" alt="" /><strong>${esc(p.name)}</strong><span class="pill ${p.stock <= 5 ? 'pill-red' : 'pill-amber'}">${p.stock} uds.</span></li>`)
+      .join('');
 
     content.innerHTML = `
-      <div class="welcome">
-        <div>
-          <h3>Hola, ${esc(state.user?.username || 'admin')}</h3>
-          <p>${s.pending_orders} pedido(s) pendientes · ${s.unread_messages} mensaje(s) nuevos</p>
-        </div>
-        <div class="welcome-actions">
-          <button type="button" class="btn btn-primary" id="dash-add-prod">+ Nuevo producto</button>
-        </div>
-      </div>
-
       <div class="stats-grid">
-        ${stat('Ventas acumuladas', 'banknote', esc(fcfa(s.revenue_xof)), `${s.total_orders} pedido(s) totales`)}
-        ${stat('Pedidos pendientes', 'receipt', s.pending_orders, 'Por confirmar')}
-        ${stat('Productos activos', 'box', s.active_products, `${s.total_products} en catálogo · ${s.low_stock_products} stock bajo`)}
-        ${stat('Categorías', 'layers', s.total_categories, `${s.total_subcategories} subcategoría(s)`)}
+        ${kpi('Pedidos hoy', data.today.orders)}
+        ${kpi('Ventas hoy', esc(fcfa(data.today.sales_xof).replace(' FCFA', '')), 'FCFA')}
+        ${kpi('Pedidos pendientes', s.pending_orders)}
+        ${kpi('Productos activos', s.active_products)}
       </div>
 
-      <div class="panel">
-        <div class="panel-head">
-          <h3>Últimos pedidos</h3>
-          <button type="button" class="btn btn-outline btn-sm" id="dash-go-orders">Ver todos</button>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr><th>Pedido</th><th>Cliente</th><th>Zona</th><th>Pago</th><th>Total</th><th>Estado</th></tr>
-            </thead>
-            <tbody>
-              ${(data.recent_orders || []).length
-                ? data.recent_orders
-                    .map((o) => {
-                      const [lbl, cls] = ORDER_STATUS_LABELS[o.order_status] || [o.order_status, 'pill-navy'];
-                      return `<tr>
-                        <td><strong>${esc(o.order_number)}</strong></td>
-                        <td>${esc(o.customer_name)}<br><small style="color:var(--muted)">${esc(o.customer_phone)}</small></td>
-                        <td>${esc(o.zone_name)}</td>
-                        <td>${esc(PAY_METHOD_LABELS[o.payment_method] || o.payment_method)}</td>
-                        <td><strong>${esc(fcfa(o.total_xof))}</strong></td>
-                        <td><span class="pill ${cls}">${esc(lbl)}</span></td>
-                      </tr>`;
-                    })
-                    .join('')
-                : '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px;">Sin pedidos todavía.</td></tr>'}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div class="panel">
-        <div class="panel-head">
-          <h3>Productos con stock bajo (≤ 10 unidades)</h3>
-          
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Producto</th><th>Categoría</th><th>Precio</th><th>Stock</th></tr></thead>
-            <tbody>
-              ${(data.low_stock || []).length
-                ? data.low_stock
-                    .map(
-                      (p) => `<tr>
-                        <td><div style="display:flex;align-items:center;gap:10px;"><img class="thumb" src="${esc(p.image_url || '/images/cat-mobile.png')}" /><strong>${esc(p.name)}</strong></div></td>
-                        <td>${esc(p.category_name)}</td>
-                        <td>${esc(fcfa(p.price_xof))}</td>
-                        <td><span class="pill ${p.stock <= 5 ? 'pill-red' : 'pill-amber'}">${p.stock} uds.</span></td>
-                      </tr>`
-                    )
-                    .join('')
-                : '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:20px;">Todo el inventario tiene stock suficiente.</td></tr>'}
-            </tbody>
-          </table>
-        </div>
+      <div class="dash-grid">
+        <section class="card span-8">
+          ${head('Actividad de pedidos', 'Pedidos por día, últimos 10 días', 'orders', 'Ver pedidos')}
+          <div class="bars">${bars}</div>
+          <div class="legend">
+            <span><i class="mid"></i><b>${periodTotal}</b> en 10 días</span>
+            <span><i class="lime"></i><b>${data.daily[data.daily.length - 1].orders}</b> hoy</span>
+            <span><i class="light"></i><b>${data.delivered_orders}</b> de ${data.valid_orders} entregados (total)</span>
+          </div>
+        </section>
+        <section class="card span-4">
+          ${head('Categorías', 'Unidades vendidas', 'categories', 'Ver categorías')}
+          <div class="tile-grid">${tiles}</div>
+        </section>
+        <section class="card span-4">
+          ${head('Formas de pago', `Total vendido: ${esc(fcfa(s.revenue_xof))}`, 'orders', 'Ver pedidos')}
+          ${payTiles}
+        </section>
+        <section class="card span-8">
+          ${head('Últimos pedidos', `${s.total_orders} en total`, 'orders', 'Ver pedidos')}
+          ${orders ? `<ul class="order-list">${orders}</ul>` : '<p class="card-empty">Sin pedidos todavía.</p>'}
+        </section>
+        <section class="card span-12">
+          ${head('Stock bajo', 'Productos con 10 unidades o menos', 'products', 'Ver productos')}
+          ${low ? `<ul class="low-list">${low}</ul>` : '<p class="card-empty">Todo el inventario tiene stock suficiente.</p>'}
+        </section>
       </div>
     `;
 
-    document.getElementById('dash-go-orders')?.addEventListener('click', () => switchTab('orders'));
-    document.getElementById('dash-add-prod')?.addEventListener('click', async () => {
-      await switchTab('products');
-      openProductModal(null);
-    });
+    content.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.go)));
+  }
+
+  function setBadges(stats) {
+    const count = stats.unread_messages;
+    const badge = document.getElementById('msg-badge');
+    badge.textContent = count;
+    badge.classList.toggle('hide', !count);
+    document.getElementById('bell-dot').classList.toggle('hide', !count);
   }
 
   // ─── 2. Products CRUD ────────────────────────────────────────
@@ -1065,6 +1085,19 @@
     document.querySelectorAll('.nav-item[data-tab]').forEach((btn) =>
       btn.addEventListener('click', () => switchTab(btn.dataset.tab))
     );
+    document.getElementById('top-search').addEventListener('click', async () => {
+      await switchTab('products');
+      document.getElementById('prod-search-input')?.focus();
+    });
+    document.getElementById('top-bell').addEventListener('click', () => switchTab('messages'));
+    document.getElementById('top-add').addEventListener('click', async () => {
+      await switchTab('products');
+      openProductModal(null);
+    });
+    // Opening or closing a message changes the unread count
+    document.getElementById('admin-content').addEventListener('click', (e) => {
+      if (e.target.closest('[data-mark-msg]')) setTimeout(() => api('/api/admin/dashboard').then((d) => setBadges(d.stats)).catch(() => {}), 600);
+    });
     document.getElementById('mobile-menu-btn').addEventListener('click', () => {
       document.getElementById('admin-sidebar').classList.toggle('open');
     });
