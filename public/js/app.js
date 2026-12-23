@@ -147,14 +147,16 @@
     else item.qty = item.max_stock ? Math.min(item.max_stock, nextQty) : nextQty;
     saveCart();
     renderCartDrawer();
-    if (window.location.pathname === '/cart') renderCheckout();
+    if (window.location.pathname === '/cart') renderCartPage();
+    if (window.location.pathname === '/checkout') renderCheckout();
   }
 
   function removeFromCart(productId) {
     state.cart = state.cart.filter((i) => i.product_id !== productId);
     saveCart();
     renderCartDrawer();
-    if (window.location.pathname === '/cart') renderCheckout();
+    if (window.location.pathname === '/cart') renderCartPage();
+    if (window.location.pathname === '/checkout') renderCheckout();
   }
 
   function openCartDrawer() {
@@ -229,7 +231,7 @@
     );
     document.getElementById('drawer-checkout-btn')?.addEventListener('click', () => {
       closeCartDrawer();
-      navigate('/cart');
+      navigate('/checkout');
     });
     document.getElementById('drawer-continue-btn')?.addEventListener('click', closeCartDrawer);
   }
@@ -262,6 +264,9 @@
     if (promoEl && state.settings.promo_bar_fr) promoEl.textContent = settingLoc('promo_bar');
     const tagEl = document.getElementById('footer-tagline');
     if (tagEl && state.settings.tagline_fr) tagEl.textContent = settingLoc('tagline');
+
+    const footerWa = document.getElementById('footer-wa');
+    if (footerWa) footerWa.href = waLink();
 
     const fab = document.getElementById('fab-whatsapp');
     if (fab) fab.href = waLink();
@@ -318,7 +323,7 @@
     const contactList = document.getElementById('footer-contact-info');
     if (contactList) {
       contactList.innerHTML = `
-        <li><a href="${esc(waLink())}" target="_blank" rel="noopener" style="color:#4ade80;font-weight:600;">WhatsApp · ${esc(state.settings.phone_display || '+221 77 000 00 00')}</a></li>
+        <li><a href="${esc(waLink())}" target="_blank" rel="noopener" >WhatsApp · ${esc(state.settings.phone_display || '+221 77 000 00 00')}</a></li>
         <li>${esc(state.settings.email || 'contact@sidjong.sn')}</li>
         <li>${esc(settingLoc('address') || 'Dakar, Sénégal')}</li>
         <li style="font-size:0.78rem;opacity:0.6;">${esc(settingLoc('hours'))}</li>
@@ -394,7 +399,6 @@
     const prodMap = new Map(state.allProducts.map((p) => [p.id, p]));
 
     const parents = state.categories.filter((c) => !c.parent_id);
-    const featured = state.allProducts.filter((p) => p.is_featured).slice(0, 8);
     const bento1 = state.allProducts.find((p) => p.slug.includes('chargeur')) || state.allProducts[0];
     const bento2 = state.allProducts.find((p) => p.slug.includes('hub')) || state.allProducts[1];
     const bento3 = state.allProducts.find((p) => p.slug.includes('enceinte')) || state.allProducts[2];
@@ -419,7 +423,7 @@
                 <a href="/shop" data-nav="/shop" class="btn btn-primary btn-lg">
                   ${esc(settingLoc('hero_cta'))} ${ic('arrowRight', 18, 2)}
                 </a>
-                <a href="/shop?filter=offer" data-nav="/shop?filter=offer" class="btn btn-ghost-dark btn-lg">
+                <a href="/shop?filter=offer" data-nav="/shop?filter=offer" class="btn btn-outline btn-lg">
                   ${esc(t('hero_cta_secondary'))}
                 </a>
               </div>
@@ -461,30 +465,6 @@
         </div>
       </section>
 
-      <!-- Crisp Vector Trust Strip -->
-      <section class="trust-strip">
-        <div class="container">
-          <div class="trust-grid">
-            <div class="trust-item">
-              <div class="trust-icon">${ic('truck', 19, 1.75)}</div>
-              <div><div class="trust-title">${esc(t('trust_1_t'))}</div><div class="trust-sub">${esc(t('trust_1_s'))}</div></div>
-            </div>
-            <div class="trust-item">
-              <div class="trust-icon">${ic('smartphone', 19, 1.75)}</div>
-              <div><div class="trust-title">${esc(t('trust_2_t'))}</div><div class="trust-sub">${esc(t('trust_2_s'))}</div></div>
-            </div>
-            <div class="trust-item">
-              <div class="trust-icon">${ic('banknote', 19, 1.75)}</div>
-              <div><div class="trust-title">${esc(t('trust_3_t'))}</div><div class="trust-sub">${esc(t('trust_3_s'))}</div></div>
-            </div>
-            <div class="trust-item">
-              <div class="trust-icon">${ic('shield', 19, 1.75)}</div>
-              <div><div class="trust-title">${esc(t('trust_4_t'))}</div><div class="trust-sub">${esc(t('trust_4_s'))}</div></div>
-            </div>
-          </div>
-        </div>
-      </section>
-
       <!-- Categories -->
       <section class="section">
         <div class="container">
@@ -517,43 +497,6 @@
         </div>
       </section>
 
-      <!-- Featured Products -->
-      <section class="section section-canvas">
-        <div class="container">
-          <div class="section-head">
-            <div>
-              <span class="section-kicker">${esc(t('kicker_featured'))}</span>
-              <h2 class="section-title">${esc(t('title_featured'))}</h2>
-            </div>
-            <a href="/shop?filter=featured" data-nav="/shop?filter=featured" class="section-link">${esc(t('view_shop'))} ${ic('arrowRight', 16, 2)}</a>
-          </div>
-          <div class="product-grid" id="home-featured-grid">
-            ${(featured.length ? featured : state.allProducts.slice(0, 8)).map(productCardHTML).join('')}
-          </div>
-        </div>
-      </section>
-
-      <!-- Editorial Split Brand Banner -->
-      <section class="section">
-        <div class="container">
-          <div class="promo-banner">
-            <div>
-              <img src="/assets/word-white.png" alt="SIDJONG" class="promo-banner-logo" />
-              <span class="section-kicker" style="color:#ff944d;">${esc(t('promo_kicker'))}</span>
-              <h3>${esc(t('promo_title'))}</h3>
-              <p>${esc(t('promo_desc'))}</p>
-              <a href="/shop?filter=offer" data-nav="/shop?filter=offer" class="btn btn-white btn-lg">
-                ${esc(t('promo_cta'))} ${ic('arrowRight', 17, 2)}
-              </a>
-            </div>
-            <div class="promo-banner-visual">
-              <img src="/images/cat-mobile.png" alt="Accessoires mobiles" class="promo-banner-img" />
-              <img src="/images/cat-computers.png" alt="Informatique" class="promo-banner-img" />
-            </div>
-          </div>
-        </div>
-      </section>
-
       <!-- Segmented Arrivals & Offers -->
       <section class="section section-canvas">
         <div class="container">
@@ -574,53 +517,23 @@
         </div>
       </section>
 
-      <!-- Senegal Delivery Zones & Payments -->
       <section class="section">
-        <div class="container">
-          <div class="section-head">
-            <div>
-              <span class="section-kicker">${esc(t('kicker_delivery'))}</span>
-              <h2 class="section-title">${esc(t('title_delivery'))}</h2>
+        <div class="container info-columns">
+          <div>
+            <h2 class="section-title" style="margin-bottom:20px;">${esc(t('title_delivery'))}</h2>
+            <div class="row-list">
+              ${state.zones.map((z) => `
+                <div class="row-item">
+                  <div><strong>${esc(loc(z, 'name'))}</strong><small>${esc(z.areas)}</small>
+                  <small>${esc(loc(z, 'estimated_time'))}${z.free_above_xof ? ` · ${esc(t('free_from'))} ${esc(formatFCFA(z.free_above_xof))}` : ''}</small></div>
+                  <span class="row-price">${esc(formatFCFA(z.fee_xof))}</span>
+                </div>`).join('')}
             </div>
           </div>
-          <div class="delivery-grid">
-            ${state.zones
-              .map(
-                (z) => `
-              <div class="zone-card">
-                <div class="zone-fee">${esc(formatFCFA(z.fee_xof))}</div>
-                <div class="zone-name">${esc(loc(z, 'name'))}</div>
-                <div class="zone-areas">${esc(z.areas)}</div>
-                <div class="zone-meta">
-                  ${ic('clock', 13, 2)}
-                  <span>${esc(loc(z, 'estimated_time'))}${z.free_above_xof ? ` · ${esc(t('free_from'))} ${esc(formatFCFA(z.free_above_xof))}` : ''}</span>
-                </div>
-              </div>`
-              )
-              .join('')}
-          </div>
-
-          <div class="payment-cards-grid">
-            <div class="payment-showcase">
-              <div class="pay-mark pay-mark-wave">Wave</div>
-              <div>
-                <h4 style="margin:0 0 4px;font-family:var(--font-display);font-size:0.95rem;">${esc(t('pay_title_wave'))}</h4>
-                <p class="muted" style="margin:0;font-size:0.84rem;line-height:1.5;">${esc(t('pay_desc_wave'))}</p>
-              </div>
-            </div>
-            <div class="payment-showcase">
-              <div class="pay-mark pay-mark-om">OM</div>
-              <div>
-                <h4 style="margin:0 0 4px;font-family:var(--font-display);font-size:0.95rem;">${esc(t('pay_title_om'))}</h4>
-                <p class="muted" style="margin:0;font-size:0.84rem;line-height:1.5;">${esc(t('pay_desc_om'))}</p>
-              </div>
-            </div>
-            <div class="payment-showcase">
-              <div class="pay-mark pay-mark-cod">${ic('banknote', 20, 1.8)}</div>
-              <div>
-                <h4 style="margin:0 0 4px;font-family:var(--font-display);font-size:0.95rem;">${esc(t('pay_title_cod'))}</h4>
-                <p class="muted" style="margin:0;font-size:0.84rem;line-height:1.5;">${esc(t('pay_desc_cod'))}</p>
-              </div>
+          <div>
+            <h2 class="section-title" style="margin-bottom:20px;">${esc(t('payment_section'))}</h2>
+            <div class="row-list">
+              ${['wave', 'om', 'cod'].map((k) => `<div class="row-item"><div><strong>${esc(t('pay_title_' + k))}</strong><small>${esc(t('pay_desc_' + k))}</small></div></div>`).join('')}
             </div>
           </div>
         </div>
@@ -685,7 +598,7 @@
     root.innerHTML = `
       <section class="page-hero-mini">
         <div class="container">
-          <h1>${esc(currentCatObj ? loc(currentCatObj, 'name') : t('shop_title'))}</h1>
+          <h1 class="display">${esc(currentCatObj ? loc(currentCatObj, 'name') : t('shop_title'))}</h1>
           <p>${esc(currentCatObj && loc(currentCatObj, 'description') ? loc(currentCatObj, 'description') : t('shop_sub'))}</p>
         </div>
       </section>
@@ -898,6 +811,61 @@
     document.getElementById('detail-add-btn')?.addEventListener('click', () => addToCart(p, qty, true));
   }
 
+  // ─── VIEW: Cart ───────────────────────────────────────────────
+  function renderCartPage() {
+    const root = document.getElementById('app-root');
+    if (!state.cart.length) {
+      root.innerHTML = `
+        <div class="container">
+          <h1 class="page-title">${esc(t('cart_title'))}</h1>
+          <div class="panel empty-state" style="margin-bottom:80px;">
+            <div class="empty-icon-wrap">${ic('bag', 24, 1.6)}</div>
+            <h2>${esc(t('cart_empty'))}</h2>
+            <p class="muted">${esc(t('cart_empty_sub'))}</p>
+            <a href="/shop" data-nav="/shop" class="btn btn-navy">${esc(t('view_shop'))}</a>
+          </div>
+        </div>`;
+      bindNavLinks(root);
+      return;
+    }
+    root.innerHTML = `
+      <div class="container" style="padding-bottom:80px;">
+        <h1 class="page-title">${esc(t('cart_title'))}</h1>
+        <div class="cart-layout">
+          <div>
+            <div class="panel">
+              <div class="cart-row cart-head"><span>${esc(t('col_product'))}</span><span>${esc(t('col_qty'))}</span><span>${esc(t('col_total'))}</span><span>${esc(t('col_action'))}</span></div>
+              ${state.cart.map((it) => `
+                <div class="cart-row">
+                  <div class="cart-product">
+                    <img src="${esc(safeImg(it.image_url))}" alt="" />
+                    <div><strong>${esc(loc(it, 'name'))}</strong><small>${esc(formatFCFA(it.price_xof))}</small></div>
+                  </div>
+                  <div><div class="qty-control">
+                    <button type="button" data-co-inc="${it.product_id}" aria-label="Plus">${ic('plus', 13, 2)}</button>
+                    <input type="text" readonly value="${it.qty}" aria-label="${esc(t('col_qty'))}" />
+                    <button type="button" data-co-dec="${it.product_id}" aria-label="Minus">${ic('minus', 13, 2)}</button>
+                  </div></div>
+                  <div class="cart-total">${esc(formatFCFA(it.price_xof * it.qty))}</div>
+                  <button type="button" class="trash-btn" data-co-rm="${it.product_id}" aria-label="${esc(t('col_action'))}">${ic('trash', 17, 1.9)}</button>
+                </div>`).join('')}
+            </div>
+            <div class="cart-actions"><a href="/shop" data-nav="/shop" class="btn btn-primary">${esc(t('continue_shop'))}</a></div>
+          </div>
+          <aside class="panel summary-card">
+            <h2>${esc(t('order_summary'))}</h2>
+            <div class="summary-row"><span>${esc(t('delivery_fee'))}</span><strong>${esc(t('delivery_later'))}</strong></div>
+            <div class="summary-row summary-total"><span>${esc(t('subtotal'))}</span><span>${esc(formatFCFA(cartSubtotal()))}</span></div>
+            <a href="/checkout" data-nav="/checkout" class="btn btn-primary btn-block" style="margin-top:18px;">${esc(t('checkout_btn'))}</a>
+          </aside>
+        </div>
+      </div>`;
+    bindNavLinks(root);
+    root.querySelectorAll('[data-co-dec]').forEach((b) => b.addEventListener('click', () => updateCartQty(Number(b.dataset.coDec), -1)));
+    root.querySelectorAll('[data-co-inc]').forEach((b) => b.addEventListener('click', () => updateCartQty(Number(b.dataset.coInc), 1)));
+    root.querySelectorAll('[data-co-rm]').forEach((b) => b.addEventListener('click', () => removeFromCart(Number(b.dataset.coRm))));
+  }
+
   // ─── VIEW: Checkout ───────────────────────────────────────────
   function renderCheckout() {
     const root = document.getElementById('app-root');
@@ -946,113 +914,91 @@
     }
 
     if (!state.cart.length) {
-      root.innerHTML = `
-        <section class="page-hero-mini"><div class="container"><h1>${esc(t('cart_title'))}</h1></div></section>
-        <div class="container" style="padding:64px 20px;">
-          <div class="empty-state">
-            <div class="empty-icon-wrap">${ic('bag', 24, 1.6)}</div>
-            <h2 style="margin:0 0 8px;">${esc(t('cart_empty'))}</h2>
-            <p class="muted" style="margin:0 0 22px;">${esc(t('cart_empty_sub'))}</p>
-            <a href="/shop" data-nav="/shop" class="btn btn-navy btn-lg">${esc(t('view_shop'))}</a>
-          </div>
-        </div>
-      `;
-      bindNavLinks(root);
+      renderCartPage();
       return;
     }
 
     const defaultZone = state.zones[0] || { id: 0, fee_xof: 0, free_above_xof: null };
     root.innerHTML = `
-      <section class="page-hero-mini">
-        <div class="container"><h1>${esc(t('checkout_title'))}</h1><p>${esc(t('checkout_sub'))}</p></div>
-      </section>
-      <div class="container">
-        <form id="checkout-form" class="checkout-grid">
-          <div class="card-panel">
-            <h2>${esc(t('customer_section'))}</h2>
-            <div class="form-grid">
-              <div class="field"><label for="co-name">${esc(t('field_name'))}</label><input id="co-name" required placeholder="Aminata Sow" /></div>
-              <div class="field"><label for="co-phone">${esc(t('field_phone'))}</label><input id="co-phone" required placeholder="+221 77 123 45 67" /></div>
-              <div class="field full">
-                <label for="co-zone">${esc(t('field_zone'))}</label>
-                <select id="co-zone" required>
-                  ${state.zones.map((z) => `<option value="${z.id}">${esc(loc(z, 'name'))} — ${esc(formatFCFA(z.fee_xof))} (${esc(loc(z, 'estimated_time'))})</option>`).join('')}
-                </select>
-              </div>
-              <div class="field full"><label for="co-address">${esc(t('field_address'))}</label><input id="co-address" required placeholder="Sacré-Cœur 3, près de…" /></div>
-              <div class="field"><label for="co-city">${esc(t('field_city'))}</label><input id="co-city" value="Dakar" /></div>
-              <div class="field"><label for="co-email">${esc(t('field_email'))}</label><input id="co-email" type="email" placeholder="email@exemple.sn" /></div>
-              <div class="field full"><label for="co-notes">${esc(t('field_notes'))}</label><textarea id="co-notes" rows="2"></textarea></div>
-            </div>
-
-            <h2 style="margin-top:28px;">${esc(t('payment_section'))}</h2>
-            <div class="pay-methods">
-              <label class="pay-option selected" data-pay="wave">
-                <input type="radio" name="payment_method" value="wave" checked />
-                <div class="pay-mark pay-mark-wave" style="width:40px;height:36px;font-size:0.72rem;">Wave</div>
-                <div><strong style="font-size:0.9rem;">${esc(t('pay_title_wave'))}</strong><div class="muted" style="font-size:0.78rem;">${esc(state.settings.wave_number || '')}</div></div>
-              </label>
-              <label class="pay-option" data-pay="orange_money">
-                <input type="radio" name="payment_method" value="orange_money" />
-                <div class="pay-mark pay-mark-om" style="width:40px;height:36px;font-size:0.76rem;">OM</div>
-                <div><strong style="font-size:0.9rem;">${esc(t('pay_title_om'))}</strong><div class="muted" style="font-size:0.78rem;">${esc(state.settings.orange_money_number || '')}</div></div>
-              </label>
-              <label class="pay-option" data-pay="cod">
-                <input type="radio" name="payment_method" value="cod" />
-                <div class="pay-mark pay-mark-cod" style="width:40px;height:36px;">${ic('banknote', 17, 1.8)}</div>
-                <div><strong style="font-size:0.9rem;">${esc(t('pay_title_cod'))}</strong><div class="muted" style="font-size:0.78rem;">${esc(t('pay_desc_cod'))}</div></div>
-              </label>
-            </div>
-            <div class="pay-instructions" id="pay-instruction-box"></div>
-            <div class="field" id="pay-ref-field">
-              <label for="co-pay-ref">${esc(t('pay_ref_label'))}</label>
-              <input id="co-pay-ref" placeholder="Ex: WV-123456" />
-              <span class="muted" style="font-size:0.76rem;">${esc(t('pay_ref_hint'))}</span>
-            </div>
-            <div id="checkout-error" class="hide" style="background:var(--red-soft);color:var(--red);padding:12px;border-radius:10px;font-size:0.86rem;font-weight:600;margin-bottom:14px;"></div>
-            <button type="submit" class="btn btn-primary btn-lg btn-block" id="co-submit-btn">${esc(t('confirm_order_btn'))} ${ic('arrowRight', 17, 2)}</button>
-          </div>
-
-          <div class="card-panel" style="position:sticky;top:88px;">
-            <h3>${esc(t('cart_title'))} (${cartCount()})</h3>
-            <div id="co-free-ship-box"></div>
-            ${state.cart
-              .map(
-                (it) => `
-              <div class="cart-item">
-                <img src="${esc(safeImg(it.image_url))}" alt="${esc(loc(it, 'name'))}" />
-                <div class="cart-item-info">
-                  <div class="cart-item-title">${esc(loc(it, 'name'))}</div>
-                  <div class="cart-item-price">${it.qty} × ${esc(formatFCFA(it.price_xof))}</div>
-                  <div style="display:flex;align-items:center;gap:6px;margin-top:6px;">
-                    <button type="button" class="btn btn-outline btn-sm" style="padding:4px 8px;" data-co-dec="${it.product_id}">${ic('minus', 12, 2)}</button>
-                    <button type="button" class="btn btn-outline btn-sm" style="padding:4px 8px;" data-co-inc="${it.product_id}">${ic('plus', 12, 2)}</button>
-                    <button type="button" style="border:0;background:none;color:var(--ink-3);margin-left:4px;" data-co-rm="${it.product_id}">${ic('trash', 14, 1.8)}</button>
-                  </div>
+      <div class="checkout-page">
+        <div class="container">
+          <h1 class="display">${esc(t('checkout_word'))}</h1>
+          <form id="checkout-form" class="checkout-grid">
+            <div>
+              <section class="co-section">
+                <h2>${esc(t('info_section'))}</h2>
+                <div class="form-grid">
+                  <div class="field"><label for="co-name">${esc(t('field_name'))}</label><input id="co-name" required autocomplete="name" /></div>
+                  <div class="field"><label for="co-phone">${esc(t('field_phone'))}</label><input id="co-phone" type="tel" required autocomplete="tel" placeholder="+221" /></div>
+                  <div class="field full"><label for="co-address">${esc(t('field_address'))}</label><input id="co-address" required autocomplete="street-address" /></div>
+                  <div class="field"><label for="co-city">${esc(t('field_city'))}</label><input id="co-city" value="Dakar" /></div>
+                  <div class="field"><label for="co-email">${esc(t('field_email'))}</label><input id="co-email" type="email" autocomplete="email" /></div>
+                  <div class="field full"><label for="co-notes">${esc(t('field_notes'))}</label><textarea id="co-notes" rows="1"></textarea></div>
                 </div>
-              </div>`
-              )
-              .join('')}
-            <div style="margin-top:14px;" id="co-totals-box"></div>
-          </div>
-        </form>
+              </section>
+              <section class="co-section">
+                <h2>${esc(t('delivery_section'))}</h2>
+                <div class="row-list">
+                  ${state.zones.map((z, n) => `
+                    <label class="radio-row">
+                      <input type="radio" name="zone" value="${z.id}" ${n === 0 ? 'checked' : ''} />
+                      <span class="grow"><strong>${esc(loc(z, 'name'))}</strong><small>${esc(loc(z, 'estimated_time'))}</small></span>
+                      <span class="row-price">${esc(formatFCFA(z.fee_xof))}</span>
+                    </label>`).join('')}
+                </div>
+              </section>
+              <section class="co-section">
+                <h2>${esc(t('payment_section'))}</h2>
+                <div class="row-list">
+                  ${[['wave', 'wave', 'Wave'], ['orange_money', 'om', 'Orange Money'], ['cod', 'cod', 'FCFA']].map(([value, k, tag], n) => `
+                    <label class="radio-row">
+                      <input type="radio" name="payment_method" value="${value}" ${n === 0 ? 'checked' : ''} />
+                      <span class="grow"><strong>${esc(t('pay_title_' + k))}</strong></span>
+                      <span class="pay-tag">${tag}</span>
+                    </label>`).join('')}
+                </div>
+                <div class="pay-extra" id="pay-instruction-box"></div>
+                <div class="field" id="pay-ref-field">
+                  <label for="co-pay-ref">${esc(t('pay_ref_label'))}</label>
+                  <input id="co-pay-ref" />
+                  <small class="muted">${esc(t('pay_ref_hint'))}</small>
+                </div>
+              </section>
+              <div id="checkout-error" class="form-error hide" role="alert"></div>
+              <button type="submit" class="btn btn-primary btn-square btn-lg btn-block" id="co-submit-btn">${esc(t('confirm_order_btn'))}</button>
+            </div>
+            <aside class="co-bag">
+              <h2>${esc(t('bag'))} (${cartCount()})</h2>
+              <a href="/cart" data-nav="/cart" class="co-edit">${esc(t('edit_cart'))}</a>
+              ${state.cart.map((it) => `
+                <div class="co-item">
+                  <img src="${esc(safeImg(it.image_url))}" alt="" />
+                  <div class="co-item-info"><strong>${esc(loc(it, 'name'))}</strong><small>${esc(t('col_qty'))} : ${it.qty}</small></div>
+                  <b>${esc(formatFCFA(it.price_xof * it.qty))}</b>
+                </div>`).join('')}
+              <div id="co-free-ship-box"></div>
+              <div style="margin-top:14px;" id="co-totals-box"></div>
+            </aside>
+          </form>
+        </div>
       </div>
     `;
+    bindNavLinks(root);
 
-    const zoneSel = document.getElementById('co-zone');
+    const zoneValue = () => root.querySelector('input[name="zone"]:checked')?.value || '';
     const payBox = document.getElementById('pay-instruction-box');
     const payRefField = document.getElementById('pay-ref-field');
 
     function updateCheckoutTotals() {
       const sub = cartSubtotal();
-      const zone = state.zones.find((z) => String(z.id) === zoneSel.value) || defaultZone;
+      const zone = state.zones.find((z) => String(z.id) === zoneValue()) || defaultZone;
       const isFree = zone.free_above_xof && sub >= zone.free_above_xof;
       const fee = isFree ? 0 : Number(zone.fee_xof || 0);
       const fsBox = document.getElementById('co-free-ship-box');
       if (zone.free_above_xof) {
         const pct = Math.min(100, Math.round((sub / zone.free_above_xof) * 100));
         const rem = Math.max(0, zone.free_above_xof - sub);
-        fsBox.innerHTML = `<div class="free-ship-bar">${isFree ? `<strong style="color:var(--green);">${esc(t('free_ship_reached'))}</strong>` : `${esc(t('free_ship_left'))} <strong>${esc(formatFCFA(rem))}</strong> ${esc(t('free_ship_for'))}`}<div class="free-ship-track"><div class="free-ship-fill" style="width:${pct}%"></div></div></div>`;
+        fsBox.innerHTML = `<div class="free-ship">${isFree ? `<strong>${esc(t('free_ship_reached'))}</strong>` : `${esc(t('free_ship_left'))} <strong>${esc(formatFCFA(rem))}</strong> ${esc(t('free_ship_for'))}`}<div class="free-ship-track"><div class="free-ship-fill" style="width:${pct}%"></div></div></div>`;
       } else fsBox.innerHTML = '';
 
       document.getElementById('co-totals-box').innerHTML = `
@@ -1077,18 +1023,8 @@
 
     updateCheckoutTotals();
     updatePayInstructions('wave');
-    zoneSel.addEventListener('change', updateCheckoutTotals);
-    root.querySelectorAll('.pay-option').forEach((lbl) => {
-      lbl.addEventListener('click', () => {
-        root.querySelectorAll('.pay-option').forEach((x) => x.classList.remove('selected'));
-        lbl.classList.add('selected');
-        lbl.querySelector('input').checked = true;
-        updatePayInstructions(lbl.querySelector('input').value);
-      });
-    });
-    root.querySelectorAll('[data-co-dec]').forEach((b) => b.addEventListener('click', () => updateCartQty(Number(b.dataset.coDec), -1)));
-    root.querySelectorAll('[data-co-inc]').forEach((b) => b.addEventListener('click', () => updateCartQty(Number(b.dataset.coInc), 1)));
-    root.querySelectorAll('[data-co-rm]').forEach((b) => b.addEventListener('click', () => removeFromCart(Number(b.dataset.coRm))));
+    root.querySelectorAll('input[name="zone"]').forEach((r) => r.addEventListener('change', updateCheckoutTotals));
+    root.querySelectorAll('input[name="payment_method"]').forEach((r) => r.addEventListener('change', () => updatePayInstructions(r.value)));
 
     document.getElementById('checkout-form').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -1104,7 +1040,7 @@
             customer_name: document.getElementById('co-name').value.trim(),
             customer_phone: document.getElementById('co-phone').value.trim(),
             customer_email: document.getElementById('co-email').value.trim(),
-            zone_id: Number(zoneSel.value),
+            zone_id: Number(zoneValue()),
             address: document.getElementById('co-address').value.trim(),
             city: document.getElementById('co-city').value.trim() || 'Dakar',
             notes: document.getElementById('co-notes').value.trim(),
@@ -1133,7 +1069,7 @@
     const root = document.getElementById('app-root');
     root.innerHTML = `
       <section class="page-hero-mini">
-        <div class="container"><h1>${esc(t('contact_title'))}</h1><p>${esc(t('contact_sub'))}</p></div>
+        <div class="container"><h1 class="display">${esc(t('contact_title'))}</h1><p>${esc(t('contact_sub'))}</p></div>
       </section>
       <div class="container">
         <div class="contact-grid">
@@ -1207,7 +1143,8 @@
     if (path === '/' || path === '/index.html') await renderHome();
     else if (path === '/shop') await renderShop();
     else if (path.startsWith('/product/')) await renderProductDetail(decodeURIComponent(path.slice('/product/'.length)));
-    else if (path === '/cart') renderCheckout();
+    else if (path === '/cart') renderCartPage();
+    else if (path === '/checkout') renderCheckout();
     else if (path === '/contact') renderContact();
     else await renderHome();
   }
