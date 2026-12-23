@@ -28,6 +28,7 @@
   <header class="site-header">
     <div class="container">
       <div class="header-main">
+        <button type="button" class="round-btn m-only" id="m-menu-btn" aria-label="Menu" aria-expanded="false"></button>
         <a href="/" class="brand-link" data-nav="/">
           <img src="/assets/mark.png" alt="SIDJONG" class="brand-mark" />
           <span class="brand-wordmark" aria-label="SIDJONG">
@@ -47,6 +48,7 @@
             <svg width="18" height="18" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path fill="currentColor" d="M128 24a104 104 0 0 0-91.82 152.88l-11.35 34.05a16 16 0 0 0 20.24 20.24l34.05-11.35A104 104 0 1 0 128 24m0 192a87.87 87.87 0 0 1-44.06-11.81a8 8 0 0 0-6.54-.67L40 216l12.47-37.4a8 8 0 0 0-.66-6.54A88 88 0 1 1 128 216"/></svg>
           </a>
 
+          <button type="button" class="round-btn m-only" id="m-search-btn" aria-label="Rechercher" aria-expanded="false"></button>
           <button type="button" class="icon-btn" id="open-cart-btn" aria-label="Panier">
             <svg width="18" height="18" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path fill="currentColor" d="M216 40H40a16 16 0 0 0-16 16v144a16 16 0 0 0 16 16h176a16 16 0 0 0 16-16V56a16 16 0 0 0-16-16m0 160H40V56h176zM176 88a48 48 0 0 1-96 0a8 8 0 0 1 16 0a32 32 0 0 0 64 0a8 8 0 0 1 16 0"/></svg>
             <span class="cart-badge" id="cart-badge">0</span>
@@ -121,6 +123,9 @@
     <div class="drawer-footer" id="drawer-footer"></div>
   </aside>
 
+  <!-- Mobile menu -->
+  <aside class="m-menu" id="m-menu" aria-label="Menu"></aside>
+
   <!-- Floating WhatsApp -->
   <a href="#" class="fab-whatsapp" id="fab-whatsapp" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp SIDJONG">
     <svg width="19" height="19" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path fill="currentColor" d="m187.58 144.84l-32-16a8 8 0 0 0-8 .5l-14.69 9.8a40.55 40.55 0 0 1-16-16l9.8-14.69a8 8 0 0 0 .5-8l-16-32A8 8 0 0 0 104 64a40 40 0 0 0-40 40a88.1 88.1 0 0 0 88 88a40 40 0 0 0 40-40a8 8 0 0 0-4.42-7.16M152 176a72.08 72.08 0 0 1-72-72a24 24 0 0 1 19.29-23.54l11.48 23L101 118a8 8 0 0 0-.73 7.51a56.47 56.47 0 0 0 30.15 30.15A8 8 0 0 0 138 155l14.61-9.74l23 11.48A24 24 0 0 1 152 176M128 24a104 104 0 0 0-91.82 152.88l-11.35 34.05a16 16 0 0 0 20.24 20.24l34.05-11.35A104 104 0 1 0 128 24m0 192a87.87 87.87 0 0 1-44.06-11.81a8 8 0 0 0-6.54-.67L40 216l12.47-37.4a8 8 0 0 0-.66-6.54A88 88 0 1 1 128 216"/></svg>
@@ -144,6 +149,7 @@
     <button type="button" class="mobile-nav-item" id="mobile-cart-nav-btn">
       <svg width="20" height="20" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path fill="currentColor" d="M216 40H40a16 16 0 0 0-16 16v144a16 16 0 0 0 16 16h176a16 16 0 0 0 16-16V56a16 16 0 0 0-16-16m0 160H40V56h176zM176 88a48 48 0 0 1-96 0a8 8 0 0 1 16 0a32 32 0 0 0 64 0a8 8 0 0 1 16 0"/></svg>
       <span data-i18n="nav_cart">Panier</span>
+      <b class="m-cart-count" id="m-cart-badge"></b>
     </button>
     <a href="/contact" class="mobile-nav-item" data-nav="/contact">
       <svg width="20" height="20" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path fill="currentColor" d="M128 24a104 104 0 0 0-91.82 152.88l-11.35 34.05a16 16 0 0 0 20.24 20.24l34.05-11.35A104 104 0 1 0 128 24m0 192a87.87 87.87 0 0 1-44.06-11.81a8 8 0 0 0-6.54-.67L40 216l12.47-37.4a8 8 0 0 0-.66-6.54A88 88 0 1 1 128 216"/></svg>

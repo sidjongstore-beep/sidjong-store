@@ -109,6 +109,8 @@
   function updateCartBadge() {
     const badge = document.getElementById('cart-badge');
     if (badge) badge.textContent = String(cartCount());
+    const mBadge = document.getElementById('m-cart-badge');
+    if (mBadge) mBadge.textContent = String(cartCount() || '');
   }
 
   function addToCart(product, qty = 1, openDrawer = true) {
@@ -273,6 +275,7 @@
 
     renderCategoryNav();
     renderFooterDynamic();
+    renderMobileMenu();
   }
 
   function renderCategoryNav() {
@@ -336,6 +339,38 @@
         <li style="font-size:0.78rem;opacity:0.6;">${esc(settingLoc('hours'))}</li>
       `;
     }
+  }
+
+  function setMobileMenu(open) {
+    document.body.classList.toggle('menu-open', open);
+    document.getElementById('m-menu-btn')?.setAttribute('aria-expanded', String(open));
+  }
+
+  function renderMobileMenu() {
+    const menu = document.getElementById('m-menu');
+    if (!menu) return;
+    const item = (href, label) => `<a href="${href}" data-nav="${href}">${esc(label)}</a>`;
+    menu.innerHTML = `
+      <div class="m-menu-head">
+        <strong>SIDJONG</strong>
+        <button type="button" class="round-btn" data-menu-close aria-label="${state.lang === 'es' ? 'Cerrar' : 'Fermer'}">${ic('close', 18)}</button>
+      </div>
+      <nav>
+        ${item('/', t('nav_home'))}
+        ${item('/shop', t('nav_shop'))}
+        ${state.categories.filter((c) => !c.parent_id).map((c) => item(`/shop?category=${encodeURIComponent(c.slug)}`, loc(c, 'name'))).join('')}
+        ${item('/contact', t('nav_contact'))}
+        <a href="${esc(waLink())}" target="_blank" rel="noopener">WhatsApp</a>
+        <a href="/admin">${esc(t('footer_admin'))}</a>
+      </nav>
+      <div class="m-menu-lang">
+        ${['fr', 'es'].map((l) => `<button type="button" data-menu-lang="${l}" class="${state.lang === l ? 'active' : ''}">${l.toUpperCase()}</button>`).join('')}
+      </div>`;
+    bindNavLinks(menu);
+    menu.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => setMobileMenu(false)));
+    menu.querySelector('[data-menu-close]').addEventListener('click', () => setMobileMenu(false));
+    menu.querySelectorAll('[data-menu-lang]').forEach((b) =>
+      b.addEventListener('click', () => document.querySelector(`.lang-btn[data-lang="${b.dataset.menuLang}"]`)?.click()));
   }
 
   function bindNavLinks(scope = document) {
@@ -451,7 +486,34 @@
 
     const freeFrom = state.zones.map((z) => z.free_above_xof).filter(Boolean);
 
+    // Phone home screen (shown under 720px, the desktop one is hidden there)
+    const maxDisc = Math.max(0, ...offers.map((p) => discountPercent(p.price_xof, p.compare_price_xof) || 0));
+    const bannerProd = offers[0] || all[0];
+    const catIcon = (c) => (/mobile|phone/.test(c.slug) ? 'smartphone' : /inform/.test(c.slug) ? 'laptop' : /maison|cuisine/.test(c.slug) ? 'cookingPot' : 'box');
+    const tile = (href, icon, label) => `<a href="${href}" data-nav="${href}" class="m-tile">${ic(icon, 34)}<span>${esc(label)}</span></a>`;
+    const mGrid = (title, list, href) =>
+      list.length
+        ? `<section><div class="m-head"><h2>${esc(title)}</h2><a href="${href}" data-nav="${href}">${state.lang === 'es' ? 'Ver todo' : 'Voir tout'}</a></div>
+           <div class="m-grid">${list.slice(0, 4).map(productCardHTML).join('')}</div></section>`
+        : '';
+    const mobileHome = `
+      <div class="m-home">
+        ${bannerProd ? `<a href="/shop?filter=offer" data-nav="/shop?filter=offer" class="m-banner">
+          <div><strong>${maxDisc ? `${state.lang === 'es' ? 'Hasta' : 'Jusqu’à'}<br>-${maxDisc}%` : esc(t('nav_offers'))}</strong>
+          <span>${esc(t('view_shop'))}</span></div>
+          <img src="${esc(safeImg(bannerProd.image_url))}" alt="" />
+        </a>` : ''}
+        <nav class="m-tiles">
+          ${tile('/shop?filter=offer', 'percent', t('nav_offers'))}
+          ${parents.map((c) => tile(catHref(c), catIcon(c), loc(c, 'name'))).join('')}
+        </nav>
+        ${mGrid(t('nav_new'), fresh.length ? fresh : all, '/shop?filter=new')}
+        ${mGrid(t('nav_offers'), offers, '/shop?filter=offer')}
+        ${mGrid(t('title_featured'), featured, '/shop')}
+      </div>`;
+
     root.innerHTML = `
+      ${mobileHome}
       <div class="container home">
         <section class="block hero" aria-roledescription="carousel">
           ${slides.map((p, i) => `
@@ -710,8 +772,37 @@
       ? `Hola SIDJONG, quiero pedir: ${loc(p, 'name')} (${formatFCFA(p.price_xof)}). ¿Está disponible?`
       : `Bonjour SIDJONG, je souhaite commander : ${loc(p, 'name')} (${formatFCFA(p.price_xof)}). Est-il disponible ?`;
 
+    const stockLabel = p.stock > 5 ? t('badge_instock') : p.stock > 0 ? t('badge_low') : t('badge_out');
+    const pills = [p.is_new ? t('badge_new') : '', disc > 0 ? `-${disc}%` : '', loc(p, 'category_name'), stockLabel].filter(Boolean);
+    const mobileProduct = `
+      <div class="m-product">
+        <div class="m-product-bar">
+          <button type="button" class="round-btn" id="m-back" aria-label="${state.lang === 'es' ? 'Volver' : 'Retour'}">${ic('arrowLeft', 20)}</button>
+          <span>${esc(loc(p, 'name'))}</span>
+          <button type="button" class="round-btn" id="m-bag" aria-label="${esc(t('nav_cart'))}">${ic('bag', 20)}</button>
+        </div>
+        <div class="m-slides ${gallery.length === 1 ? 'single' : ''}">
+          ${gallery.map((img) => `<img src="${esc(safeImg(img))}" alt="${esc(loc(p, 'name'))}" />`).join('')}
+        </div>
+        <div class="m-info">
+          <div class="m-price">${esc(formatFCFA(p.price_xof))}${p.compare_price_xof > p.price_xof ? ` <s>${esc(formatFCFA(p.compare_price_xof))}</s>` : ''}</div>
+          <h1>${esc(loc(p, 'name'))}</h1>
+          <div class="m-pills">${pills.map((x) => `<span>${esc(x)}</span>`).join('')}</div>
+          <details open>
+            <summary>${state.lang === 'es' ? 'Detalle' : 'Détail'} ${ic('chevronDown', 16)}</summary>
+            <p>${esc(loc(p, 'description'))}</p>
+            ${Array.isArray(p.specs) && p.specs.length ? `<ul>${p.specs.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
+          </details>
+        </div>
+        <div class="m-buy">
+          <button type="button" id="m-add" ${p.stock <= 0 ? 'disabled' : ''}>${ic('bag', 20)} ${esc(p.stock <= 0 ? t('badge_out') : t('add_to_cart'))}</button>
+          <a href="${esc(waLink(waMsg))}" target="_blank" rel="noopener" aria-label="${esc(t('order_whatsapp'))}">${ic('whatsapp', 24)}</a>
+        </div>
+      </div>`;
+
     root.innerHTML = `
-      <div class="container">
+      ${mobileProduct}
+      <div class="container product-page">
         <div class="breadcrumb">
           <a href="/" data-nav="/">${esc(t('nav_home'))}</a>
           ${ic('chevronRight', 13, 2)}
@@ -796,6 +887,10 @@
         root.querySelectorAll('[data-thumb]').forEach((b) => b.classList.toggle('active', b === btn));
       });
     });
+
+    document.getElementById('m-back').addEventListener('click', () => (history.length > 1 ? history.back() : navigate('/shop')));
+    document.getElementById('m-bag').addEventListener('click', openCartDrawer);
+    document.getElementById('m-add').addEventListener('click', () => addToCart(p, 1, true));
 
     let qty = 1;
     const qtyInput = document.getElementById('detail-qty-input');
@@ -1139,6 +1234,9 @@
   async function renderRoute() {
     renderCategoryNav();
     const path = window.location.pathname;
+    document.body.dataset.view = path.startsWith('/product/') ? 'product' : path === '/' ? 'home' : 'page';
+    document.body.classList.remove('search-open');
+    setMobileMenu(false);
     if (path === '/' || path === '/index.html') await renderHome();
     else if (path === '/shop') await renderShop();
     else if (path.startsWith('/product/')) await renderProductDetail(decodeURIComponent(path.slice('/product/'.length)));
@@ -1180,6 +1278,17 @@
     document.getElementById('mobile-cart-nav-btn')?.addEventListener('click', openCartDrawer);
     document.getElementById('close-cart-btn')?.addEventListener('click', closeCartDrawer);
     document.getElementById('drawer-backdrop')?.addEventListener('click', closeCartDrawer);
+
+    const menuBtn = document.getElementById('m-menu-btn');
+    const searchBtn = document.getElementById('m-search-btn');
+    menuBtn.innerHTML = ic('menu', 22);
+    searchBtn.innerHTML = ic('search', 22);
+    menuBtn.addEventListener('click', () => setMobileMenu(true));
+    searchBtn.addEventListener('click', () => {
+      const open = document.body.classList.toggle('search-open');
+      searchBtn.setAttribute('aria-expanded', String(open));
+      if (open) document.getElementById('mobile-search-input').focus();
+    });
 
     window.addEventListener('popstate', renderRoute);
     await renderRoute();
