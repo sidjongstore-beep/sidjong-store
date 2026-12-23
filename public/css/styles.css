@@ -455,10 +455,13 @@ body{background:var(--bg) linear-gradient(160deg,#e5e8e5 55%,#e6ecd6) fixed}
 
   .home{display:none}
   .m-home{display:block;padding:4px 14px 10px}
-  .m-banner{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--paper);border-radius:16px;padding:16px 16px 16px 22px;overflow:hidden}
+  .m-banner{position:relative;display:flex;align-items:center;min-height:196px;background:var(--paper);border-radius:16px;padding:16px 22px;overflow:hidden}
+  .m-banner>div{position:relative;z-index:1}
   .m-banner strong{display:block;font-size:1.9rem;line-height:1.15;margin-bottom:12px}
   .m-banner span{display:inline-block;background:var(--dark);color:#fff;border-radius:999px;padding:6px 18px;font-size:.8rem}
-  .m-banner img{width:50%;aspect-ratio:1;object-fit:contain;mix-blend-mode:multiply}
+  /* the photo runs to the card's edges and fades into it, so no square shows */
+  .m-banner img{position:absolute;top:0;right:0;width:min(62%,260px);height:100%;object-fit:cover;mix-blend-mode:multiply;filter:brightness(1.1);-webkit-mask-image:linear-gradient(to right,transparent,#000 30%);mask-image:linear-gradient(to right,transparent,#000 30%)}
+  @media (max-width:340px){.m-banner img{width:52%}}
   .m-tiles{display:flex;gap:8px;overflow-x:auto;margin:16px -14px 0;padding:0 14px 4px;scrollbar-width:none}
   .m-tile{flex:0 0 88px;min-height:92px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:var(--card);border-radius:14px;font-size:.72rem;line-height:1.2;text-align:center;padding:8px 4px}
   .m-head{display:flex;justify-content:space-between;align-items:center;margin:18px 0 12px}
