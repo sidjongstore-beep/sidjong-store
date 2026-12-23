@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SIDJONG — Achetez • Gagnez du temps • En toute confiance | Sénégal</title>
+  <meta name="description" content="SIDJONG boutique en ligne au Sénégal : accessoires mobiles, informatique, maison et cuisine. Prix en FCFA (XOF). Paiement Wave, Orange Money et à la livraison." />
+  <link rel="icon" type="image/png" href="/assets/mark.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <!-- Slim Utility Bar -->
+  <div class="promo-bar">
+    <div class="promo-bar-inner">
+      <span class="promo-dot"></span>
+      <span id="promo-bar-text">Livraison gratuite à Dakar dès 50 000 FCFA · Wave, Orange Money &amp; paiement à la livraison</span>
+    </div>
+  </div>
+
+  <!-- Single-Line Frosted Glass Header -->
+  <header class="site-header">
+    <div class="container">
+      <div class="header-main">
+        <a href="/" class="brand-link" data-nav="/">
+          <img src="/assets/mark.png" alt="SIDJONG" class="brand-mark" />
+          <span class="brand-wordmark" aria-label="SIDJONG">
+            S<span class="brand-i-wrap"><span class="brand-i-dot"></span><span class="brand-i-stem"></span></span>DJONG
+          </span>
+        </a>
+
+        <nav class="header-nav-links" id="category-nav-strip" aria-label="Navigation"></nav>
+
+        <form class="header-search desktop-search" id="desktop-search-form" role="search">
+          <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input type="search" id="desktop-search-input" placeholder="Rechercher…" autocomplete="off" />
+        </form>
+
+        <div class="header-actions">
+          <div class="lang-switch" role="group" aria-label="Langue">
+            <button type="button" class="lang-btn active" data-lang="fr">FR</button>
+            <button type="button" class="lang-btn" data-lang="es">ES</button>
+          </div>
+
+          <button type="button" class="icon-btn" id="open-cart-btn" aria-label="Panier">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+            <span class="cart-badge" id="cart-badge">0</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="mobile-search-row">
+        <form class="header-search" id="mobile-search-form" role="search">
+          <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input type="search" id="mobile-search-input" placeholder="Rechercher un produit…" autocomplete="off" />
+        </form>
+      </div>
+    </div>
+  </header>
+
+  <main id="app-root"></main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <img src="/assets/logo-white.png" alt="SIDJONG" class="footer-logo" />
+          <p id="footer-tagline" style="max-width:300px;margin:0;font-size:0.86rem;line-height:1.6;">
+            Achetez • Gagnez du temps • En toute confiance
+          </p>
+          <div class="footer-pay-chips">
+            <span class="footer-chip">Wave</span>
+            <span class="footer-chip">Orange Money</span>
+            <span class="footer-chip">Paiement livraison</span>
+            <span class="footer-chip">FCFA (XOF)</span>
+          </div>
+        </div>
+        <div class="footer-col">
+          <h4 data-i18n="footer_links">Boutique</h4>
+          <ul id="footer-categories-list"></ul>
+        </div>
+        <div class="footer-col">
+          <h4 data-i18n="footer_help">Informations</h4>
+          <ul>
+            <li><a href="/shop" data-nav="/shop" data-i18n="view_shop">Voir la boutique</a></li>
+            <li><a href="/shop?filter=offer" data-nav="/shop?filter=offer" data-i18n="nav_offers">Offres</a></li>
+            <li><a href="/cart" data-nav="/cart" data-i18n="nav_cart">Panier</a></li>
+            <li><a href="/contact" data-nav="/contact" data-i18n="nav_contact">Contact</a></li>
+            <li><a href="/admin" style="color:#ff944d;" data-i18n="footer_admin">Espace propriétaire</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h4 data-i18n="footer_contact">Contact</h4>
+          <ul id="footer-contact-info"></ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© <span id="footer-year">2026</span> SIDJONG Sénégal. <span data-i18n="footer_rights">Tous droits réservés.</span></span>
+        <span>Dakar · Livraison nationale</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Cart Drawer -->
+  <div class="drawer-backdrop hide" id="drawer-backdrop"></div>
+  <aside class="cart-drawer" id="cart-drawer" aria-label="Panier">
+    <div class="drawer-header">
+      <h3 data-i18n="cart_title">Votre Panier</h3>
+      <button type="button" class="icon-btn" id="close-cart-btn" aria-label="Fermer" style="width:34px;height:34px;">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+    <div class="drawer-footer" id="drawer-footer"></div>
+  </aside>
+
+  <!-- Floating WhatsApp -->
+  <a href="#" class="fab-whatsapp" id="fab-whatsapp" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp SIDJONG">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
+    <span>WhatsApp</span>
+  </a>
+
+  <!-- Mobile Bottom Nav -->
+  <nav class="mobile-bottom-nav" aria-label="Navigation mobile">
+    <a href="/" class="mobile-nav-item" data-nav="/">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+      <span data-i18n="nav_home">Accueil</span>
+    </a>
+    <a href="/shop" class="mobile-nav-item" data-nav="/shop">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="14" rx="1.5"/><rect width="7" height="7" x="3" y="14" rx="1.5"/></svg>
+      <span data-i18n="nav_shop">Boutique</span>
+    </a>
+    <a href="/shop?filter=offer" class="mobile-nav-item" data-nav="/shop?filter=offer">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/></svg>
+      <span data-i18n="nav_offers">Offres</span>
+    </a>
+    <button type="button" class="mobile-nav-item" id="mobile-cart-nav-btn">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+      <span data-i18n="nav_cart">Panier</span>
+    </button>
+    <a href="/contact" class="mobile-nav-item" data-nav="/contact">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
+      <span data-i18n="nav_contact">Contact</span>
+    </a>
+  </nav>
+
+  <div class="toast-container" id="toast-container"></div>
+
+  <script src="/js/icons.js"></script>
+  <script src="/js/i18n.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>

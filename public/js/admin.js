@@ -1,0 +1,1007 @@
+/* ═══════════════════════════════════════════════════════════════
+   SIDJONG Private Admin Panel Controller
+   ═══════════════════════════════════════════════════════════════ */
+(() => {
+  'use strict';
+
+  const state = {
+    user: null,
+    tab: 'dashboard',
+    categories: [],
+    products: [],
+    orders: [],
+    zones: [],
+    messages: [],
+    settings: {},
+    productSearch: '',
+    orderFilter: '',
+  };
+
+  function esc(val) {
+    return String(val ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function fcfa(n) {
+    return `${Math.round(Number(n || 0)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} FCFA`;
+  }
+
+  function toast(msg, isError = false) {
+    const el = document.getElementById('toast-box');
+    el.textContent = msg;
+    el.style.borderLeftColor = isError ? '#dc2626' : '#ff6a00';
+    el.classList.remove('hide');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.add('hide'), 3000);
+  }
+
+  async function api(url, opts = {}) {
+    const res = await fetch(url, {
+      credentials: 'same-origin',
+      headers: opts.body instanceof FormData ? {} : { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+      ...opts,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && url !== '/api/auth/login') {
+      showLogin();
+      throw new Error('Sesión expirada');
+    }
+    if (!res.ok) throw new Error(data.error || 'Error en la operación');
+    return data;
+  }
+
+  function openModal(title, html) {
+    document.getElementById('modal-title').textContent = title;
+    document.getElementById('modal-body').innerHTML = html;
+    document.getElementById('modal-backdrop').classList.remove('hide');
+  }
+
+  function closeModal() {
+    document.getElementById('modal-backdrop').classList.add('hide');
+    document.getElementById('modal-body').innerHTML = '';
+  }
+
+  function showLogin() {
+    document.getElementById('login-screen').classList.remove('hide');
+    document.getElementById('admin-shell').classList.add('hide');
+  }
+
+  function showShell(user) {
+    state.user = user;
+    document.getElementById('admin-user-pill').textContent = user.username;
+    document.getElementById('login-screen').classList.add('hide');
+    document.getElementById('admin-shell').classList.remove('hide');
+    switchTab(state.tab);
+  }
+
+  async function uploadImageFile(file) {
+    const fd = new FormData();
+    fd.append('file', file);
+    const data = await api('/api/admin/upload', { method: 'POST', body: fd });
+    return data.url;
+  }
+
+  const TAB_TITLES = {
+    dashboard: 'Resumen de la tienda',
+    products: 'Gestión de productos',
+    categories: 'Categorías y subcategorías',
+    orders: 'Pedidos de clientes',
+    zones: 'Zonas y costes de envío (Senegal)',
+    messages: 'Mensajes de contacto',
+    settings: 'Ajustes y seguridad',
+  };
+
+  const ORDER_STATUS_LABELS = {
+    pending: ['Pendiente', 'pill-amber'],
+    confirmed: ['Confirmado', 'pill-blue'],
+    preparing: ['En preparación', 'pill-navy'],
+    shipped: ['Enviado', 'pill-blue'],
+    delivered: ['Entregado', 'pill-green'],
+    cancelled: ['Cancelado', 'pill-red'],
+  };
+
+  const PAY_STATUS_LABELS = {
+    pending: ['Pendiente', 'pill-amber'],
+    paid: ['Pagado', 'pill-green'],
+    failed: ['Fallido', 'pill-red'],
+    refunded: ['Reembolsado', 'pill-navy'],
+  };
+
+  const PAY_METHOD_LABELS = {
+    wave: 'Wave',
+    orange_money: 'Orange Money',
+    cod: 'Contra entrega',
+  };
+
+  async function switchTab(tab) {
+    state.tab = tab;
+    document.getElementById('topbar-title').textContent = TAB_TITLES[tab] || 'SIDJONG';
+    document.querySelectorAll('.nav-item[data-tab]').forEach((b) =>
+      b.classList.toggle('active', b.dataset.tab === tab)
+    );
+    document.getElementById('admin-sidebar').classList.remove('open');
+
+    if (tab === 'dashboard') await renderDashboard();
+    else if (tab === 'products') await renderProducts();
+    else if (tab === 'categories') await renderCategories();
+    else if (tab === 'orders') await renderOrders();
+    else if (tab === 'zones') await renderZones();
+    else if (tab === 'messages') await renderMessages();
+    else if (tab === 'settings') await renderSettings();
+  }
+
+  // ─── 1. Dashboard ────────────────────────────────────────────
+  async function renderDashboard() {
+    const content = document.getElementById('admin-content');
+    const data = await api('/api/admin/dashboard');
+    const s = data.stats;
+
+    content.innerHTML = `
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-label">Ventas acumuladas</div>
+          <div class="stat-value">${esc(fcfa(s.revenue_xof))}</div>
+          <div class="stat-sub">${s.total_orders} pedido(s) totales</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Pedidos pendientes</div>
+          <div class="stat-value">${s.pending_orders}</div>
+          <div class="stat-sub">${s.unread_messages} mensaje(s) nuevos</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Productos activos</div>
+          <div class="stat-value">${s.active_products}</div>
+          <div class="stat-sub">${s.total_products} en catálogo · ${s.low_stock_products} stock bajo</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Categorías</div>
+          <div class="stat-value">${s.total_categories}</div>
+          <div class="stat-sub">${s.total_subcategories} subcategoría(s)</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Últimos pedidos</h3>
+          <button type="button" class="btn btn-outline btn-sm" id="dash-go-orders">Ver todos</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Pedido</th><th>Cliente</th><th>Zona</th><th>Pago</th><th>Total</th><th>Estado</th></tr>
+            </thead>
+            <tbody>
+              ${(data.recent_orders || []).length
+                ? data.recent_orders
+                    .map((o) => {
+                      const [lbl, cls] = ORDER_STATUS_LABELS[o.order_status] || [o.order_status, 'pill-navy'];
+                      return `<tr>
+                        <td><strong>${esc(o.order_number)}</strong></td>
+                        <td>${esc(o.customer_name)}<br><small style="color:var(--muted)">${esc(o.customer_phone)}</small></td>
+                        <td>${esc(o.zone_name)}</td>
+                        <td>${esc(PAY_METHOD_LABELS[o.payment_method] || o.payment_method)}</td>
+                        <td><strong>${esc(fcfa(o.total_xof))}</strong></td>
+                        <td><span class="pill ${cls}">${esc(lbl)}</span></td>
+                      </tr>`;
+                    })
+                    .join('')
+                : '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px;">Sin pedidos todavía.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Productos con stock bajo (≤ 10 unidades)</h3>
+          <button type="button" class="btn btn-primary btn-sm" id="dash-add-prod">+ Nuevo producto</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Producto</th><th>Categoría</th><th>Precio</th><th>Stock</th></tr></thead>
+            <tbody>
+              ${(data.low_stock || []).length
+                ? data.low_stock
+                    .map(
+                      (p) => `<tr>
+                        <td><div style="display:flex;align-items:center;gap:10px;"><img class="thumb" src="${esc(p.image_url || '/images/cat-mobile.png')}" /><strong>${esc(p.name)}</strong></div></td>
+                        <td>${esc(p.category_name)}</td>
+                        <td>${esc(fcfa(p.price_xof))}</td>
+                        <td><span class="pill ${p.stock <= 5 ? 'pill-red' : 'pill-amber'}">${p.stock} uds.</span></td>
+                      </tr>`
+                    )
+                    .join('')
+                : '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:20px;">Todo el inventario tiene stock suficiente.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('dash-go-orders')?.addEventListener('click', () => switchTab('orders'));
+    document.getElementById('dash-add-prod')?.addEventListener('click', async () => {
+      await switchTab('products');
+      openProductModal(null);
+    });
+  }
+
+  // ─── 2. Products CRUD ────────────────────────────────────────
+  async function renderProducts() {
+    const [pData, cData] = await Promise.all([api('/api/admin/products'), api('/api/admin/categories')]);
+    state.products = pData.products || [];
+    state.categories = cData.categories || [];
+
+    const q = state.productSearch.toLowerCase().trim();
+    const filtered = q
+      ? state.products.filter(
+          (p) =>
+            p.name.toLowerCase().includes(q) ||
+            (p.name_es || '').toLowerCase().includes(q) ||
+            (p.sku || '').toLowerCase().includes(q) ||
+            (p.category_name || '').toLowerCase().includes(q)
+        )
+      : state.products;
+
+    const content = document.getElementById('admin-content');
+    content.innerHTML = `
+      <div class="panel">
+        <div class="panel-head">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <input id="prod-search-input" value="${esc(state.productSearch)}" placeholder="Buscar por nombre, SKU o categoría…" style="padding:9px 12px;border-radius:10px;border:1.5px solid var(--border);min-width:250px;" />
+            <span class="pill pill-navy">${filtered.length} producto(s)</span>
+          </div>
+          <button type="button" class="btn btn-primary" id="new-product-btn">+ Añadir producto</button>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Imagen</th><th>Producto</th><th>Categoría</th><th>Precio (FCFA)</th><th>Stock</th><th>Estado</th><th>Acciones</th></tr>
+            </thead>
+            <tbody>
+              ${filtered
+                .map(
+                  (p) => `<tr>
+                    <td><img class="thumb" src="${esc(p.image_url || '/images/cat-mobile.png')}" alt="" /></td>
+                    <td>
+                      <strong>${esc(p.name)}</strong>
+                      <div style="font-size:0.78rem;color:var(--muted);">
+                        ${p.sku ? `SKU: ${esc(p.sku)} · ` : ''}
+                        ${p.is_featured ? '⭐ Destacado ' : ''}
+                        ${p.is_new ? '🆕 Nuevo ' : ''}
+                        ${p.is_offer ? '🔥 Oferta' : ''}
+                      </div>
+                    </td>
+                    <td>${esc(p.category_name || '—')}</td>
+                    <td>
+                      <strong>${esc(fcfa(p.price_xof))}</strong>
+                      ${p.compare_price_xof ? `<br><small style="color:var(--muted);text-decoration:line-through;">${esc(fcfa(p.compare_price_xof))}</small>` : ''}
+                    </td>
+                    <td><span class="pill ${p.stock <= 0 ? 'pill-red' : p.stock <= 5 ? 'pill-amber' : 'pill-green'}">${p.stock}</span></td>
+                    <td><span class="pill ${p.is_active ? 'pill-green' : 'pill-red'}">${p.is_active ? 'Visible' : 'Oculto'}</span></td>
+                    <td>
+                      <div style="display:flex;gap:6px;">
+                        <button type="button" class="btn btn-outline btn-sm" data-edit-prod="${p.id}">Editar</button>
+                        <button type="button" class="btn btn-danger btn-sm" data-del-prod="${p.id}">Eliminar</button>
+                      </div>
+                    </td>
+                  </tr>`
+                )
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('prod-search-input').addEventListener('input', (e) => {
+      state.productSearch = e.target.value;
+      const pos = e.target.selectionStart;
+      renderProducts().then(() => {
+        const inp = document.getElementById('prod-search-input');
+        if (inp) {
+          inp.focus();
+          try { inp.setSelectionRange(pos, pos); } catch {}
+        }
+      });
+    });
+    document.getElementById('new-product-btn').addEventListener('click', () => openProductModal(null));
+    content.querySelectorAll('[data-edit-prod]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const prod = state.products.find((x) => x.id === Number(b.dataset.editProd));
+        openProductModal(prod);
+      })
+    );
+    content.querySelectorAll('[data-del-prod]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        if (!confirm('¿Seguro que deseas eliminar este producto?')) return;
+        await api(`/api/admin/products/${b.dataset.delProd}`, { method: 'DELETE' });
+        toast('Producto eliminado');
+        renderProducts();
+      })
+    );
+  }
+
+  function openProductModal(prod) {
+    const isEdit = Boolean(prod);
+    const parents = state.categories.filter((c) => !c.parent_id);
+    const subs = state.categories.filter((c) => c.parent_id);
+    const specsText = Array.isArray(prod?.specs) ? prod.specs.join('\n') : '';
+    const gallery = Array.isArray(prod?.gallery) ? [...prod.gallery] : [];
+
+    openModal(
+      isEdit ? `Editar producto` : 'Nuevo producto',
+      `
+      <form id="product-form">
+        <div class="field full">
+          <label>Foto principal (subir desde tu móvil o PC)</label>
+          <div class="upload-box">
+            <img id="pf-preview" class="upload-preview" src="${esc(prod?.image_url || '/images/cat-mobile.png')}" />
+            <div style="flex:1;display:grid;gap:8px;">
+              <input type="file" id="pf-file" accept="image/*" />
+              <input id="pf-image-url" value="${esc(prod?.image_url || '')}" placeholder="O pega una ruta /images/... o /uploads/..." />
+            </div>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label>Nombre (Francés — Senegal) *</label>
+            <input id="pf-name" required value="${esc(prod?.name || '')}" placeholder="Ej: Chargeur Rapide 65W" />
+          </div>
+          <div class="field">
+            <label>Nombre (Español opcional)</label>
+            <input id="pf-name-es" value="${esc(prod?.name_es || '')}" placeholder="Ej: Cargador Rápido 65W" />
+          </div>
+          <div class="field">
+            <label>Categoría principal</label>
+            <select id="pf-cat">
+              <option value="">— Sin categoría —</option>
+              ${parents.map((c) => `<option value="${c.id}" ${prod?.category_id === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field">
+            <label>Subcategoría</label>
+            <select id="pf-sub">
+              <option value="">— Ninguna —</option>
+              ${subs.map((s) => `<option value="${s.id}" ${prod?.subcategory_id === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field">
+            <label>Precio de venta (FCFA / XOF) *</label>
+            <input id="pf-price" type="number" required min="0" value="${esc(prod?.price_xof ?? '')}" placeholder="14500" />
+          </div>
+          <div class="field">
+            <label>Precio anterior tachado (FCFA, opcional)</label>
+            <input id="pf-compare" type="number" min="0" value="${esc(prod?.compare_price_xof ?? '')}" placeholder="18500" />
+          </div>
+          <div class="field">
+            <label>Stock disponible *</label>
+            <input id="pf-stock" type="number" required min="0" value="${esc(prod?.stock ?? 10)}" />
+          </div>
+          <div class="field">
+            <label>SKU / Referencia</label>
+            <input id="pf-sku" value="${esc(prod?.sku || '')}" placeholder="SDJ-MOB-010" />
+          </div>
+          <div class="field full">
+            <label>Descripción (Francés)</label>
+            <textarea id="pf-desc" rows="3">${esc(prod?.description || '')}</textarea>
+          </div>
+          <div class="field full">
+            <label>Descripción (Español opcional)</label>
+            <textarea id="pf-desc-es" rows="2">${esc(prod?.description_es || '')}</textarea>
+          </div>
+          <div class="field full">
+            <label>Características clave (una por línea)</label>
+            <textarea id="pf-specs" rows="3" placeholder="Puissance : 65W&#10;Garantie : 12 mois">${esc(specsText)}</textarea>
+          </div>
+        </div>
+
+        <div class="check-row">
+          <label><input type="checkbox" id="pf-featured" ${prod?.is_featured ? 'checked' : ''} /> ⭐ Destacado</label>
+          <label><input type="checkbox" id="pf-new" ${prod?.is_new ? 'checked' : ''} /> 🆕 Novedad</label>
+          <label><input type="checkbox" id="pf-offer" ${prod?.is_offer ? 'checked' : ''} /> 🔥 Oferta</label>
+          <label><input type="checkbox" id="pf-active" ${prod?.is_active !== false ? 'checked' : ''} /> 👁️ Visible en tienda</label>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:10px;">
+          <button type="button" class="btn btn-outline" id="pf-cancel">Cancelar</button>
+          <button type="submit" class="btn btn-primary">${isEdit ? 'Guardar cambios' : 'Crear producto'}</button>
+        </div>
+      </form>
+      `
+    );
+
+    const preview = document.getElementById('pf-preview');
+    const urlInput = document.getElementById('pf-image-url');
+    document.getElementById('pf-file').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        toast('Subiendo imagen…');
+        const uploadedUrl = await uploadImageFile(file);
+        urlInput.value = uploadedUrl;
+        preview.src = uploadedUrl;
+        if (!gallery.includes(uploadedUrl)) gallery.unshift(uploadedUrl);
+        toast('Imagen subida correctamente');
+      } catch (err) {
+        toast(err.message, true);
+      }
+    });
+    urlInput.addEventListener('input', () => {
+      if (urlInput.value.trim()) preview.src = urlInput.value.trim();
+    });
+    document.getElementById('pf-cancel').addEventListener('click', closeModal);
+
+    document.getElementById('product-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const specs = document
+        .getElementById('pf-specs')
+        .value.split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const imageUrl = urlInput.value.trim();
+      const finalGallery = imageUrl ? [imageUrl, ...gallery.filter((x) => x !== imageUrl)] : gallery;
+
+      const payload = {
+        name: document.getElementById('pf-name').value.trim(),
+        name_es: document.getElementById('pf-name-es').value.trim(),
+        category_id: document.getElementById('pf-cat').value || null,
+        subcategory_id: document.getElementById('pf-sub').value || null,
+        price_xof: Number(document.getElementById('pf-price').value || 0),
+        compare_price_xof: document.getElementById('pf-compare').value === '' ? null : Number(document.getElementById('pf-compare').value),
+        stock: Number(document.getElementById('pf-stock').value || 0),
+        sku: document.getElementById('pf-sku').value.trim(),
+        description: document.getElementById('pf-desc').value.trim(),
+        description_es: document.getElementById('pf-desc-es').value.trim(),
+        image_url: imageUrl,
+        gallery: finalGallery,
+        specs,
+        is_featured: document.getElementById('pf-featured').checked,
+        is_new: document.getElementById('pf-new').checked,
+        is_offer: document.getElementById('pf-offer').checked,
+        is_active: document.getElementById('pf-active').checked,
+      };
+
+      try {
+        if (isEdit) {
+          await api(`/api/admin/products/${prod.id}`, { method: 'PUT', body: JSON.stringify(payload) });
+          toast('Producto actualizado');
+        } else {
+          await api('/api/admin/products', { method: 'POST', body: JSON.stringify(payload) });
+          toast('Producto creado');
+        }
+        closeModal();
+        renderProducts();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    });
+  }
+
+  // ─── 3. Categories CRUD ──────────────────────────────────────
+  async function renderCategories() {
+    const data = await api('/api/admin/categories');
+    state.categories = data.categories || [];
+    const parents = state.categories.filter((c) => !c.parent_id);
+
+    const content = document.getElementById('admin-content');
+    content.innerHTML = `
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <h3>Categorías y subcategorías dinámicas</h3>
+            <small style="color:var(--muted);">Todo cambio aquí actualiza al instante el menú y la portada de la tienda.</small>
+          </div>
+          <button type="button" class="btn btn-primary" id="new-cat-btn">+ Añadir categoría</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Imagen</th><th>Nombre</th><th>Tipo</th><th>Orden</th><th>Productos</th><th>Estado</th><th>Acciones</th></tr></thead>
+            <tbody>
+              ${parents
+                .map((c) => {
+                  const subs = state.categories.filter((s) => s.parent_id === c.id);
+                  return `
+                    <tr>
+                      <td><img class="thumb" src="${esc(c.image_url || '/images/cat-others.png')}" /></td>
+                      <td><strong>${esc(c.name)}</strong><br><small style="color:var(--muted);">${esc(c.name_es || '')}</small></td>
+                      <td><span class="pill pill-navy">Principal</span></td>
+                      <td>${c.sort_order}</td>
+                      <td>${c.product_count || 0}</td>
+                      <td><span class="pill ${c.is_active ? 'pill-green' : 'pill-red'}">${c.is_active ? 'Activa' : 'Oculta'}</span></td>
+                      <td>
+                        <div style="display:flex;gap:6px;">
+                          <button type="button" class="btn btn-outline btn-sm" data-edit-cat="${c.id}">Editar</button>
+                          <button type="button" class="btn btn-danger btn-sm" data-del-cat="${c.id}">Eliminar</button>
+                        </div>
+                      </td>
+                    </tr>
+                    ${subs
+                      .map(
+                        (s) => `<tr style="background:#fafcff;">
+                          <td></td>
+                          <td style="padding-left:24px;">↳ ${esc(s.name)} <small style="color:var(--muted);">(${esc(s.name_es || '')})</small></td>
+                          <td><span class="pill pill-blue">Subcategoría</span></td>
+                          <td>${s.sort_order}</td>
+                          <td>${s.product_count || 0}</td>
+                          <td><span class="pill ${s.is_active ? 'pill-green' : 'pill-red'}">${s.is_active ? 'Activa' : 'Oculta'}</span></td>
+                          <td>
+                            <div style="display:flex;gap:6px;">
+                              <button type="button" class="btn btn-outline btn-sm" data-edit-cat="${s.id}">Editar</button>
+                              <button type="button" class="btn btn-danger btn-sm" data-del-cat="${s.id}">Eliminar</button>
+                            </div>
+                          </td>
+                        </tr>`
+                      )
+                      .join('')}
+                  `;
+                })
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('new-cat-btn').addEventListener('click', () => openCategoryModal(null));
+    content.querySelectorAll('[data-edit-cat]').forEach((b) =>
+      b.addEventListener('click', () => openCategoryModal(state.categories.find((x) => x.id === Number(b.dataset.editCat))))
+    );
+    content.querySelectorAll('[data-del-cat]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        if (!confirm('¿Eliminar esta categoría? Los productos quedarán sin categoría asignada.')) return;
+        await api(`/api/admin/categories/${b.dataset.delCat}`, { method: 'DELETE' });
+        toast('Categoría eliminada');
+        renderCategories();
+      })
+    );
+  }
+
+  function openCategoryModal(cat) {
+    const isEdit = Boolean(cat);
+    const parents = state.categories.filter((c) => !c.parent_id && (!cat || c.id !== cat.id));
+
+    openModal(
+      isEdit ? 'Editar categoría' : 'Nueva categoría o subcategoría',
+      `
+      <form id="cat-form">
+        <div class="field full">
+          <label>Imagen (para categorías principales)</label>
+          <div class="upload-box">
+            <img id="cf-preview" class="upload-preview" src="${esc(cat?.image_url || '/images/cat-others.png')}" />
+            <div style="flex:1;display:grid;gap:8px;">
+              <input type="file" id="cf-file" accept="image/*" />
+              <input id="cf-img" value="${esc(cat?.image_url || '')}" placeholder="/images/cat-others.png" />
+            </div>
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="field"><label>Nombre (Francés) *</label><input id="cf-name" required value="${esc(cat?.name || '')}" /></div>
+          <div class="field"><label>Nombre (Español)</label><input id="cf-name-es" value="${esc(cat?.name_es || '')}" /></div>
+          <div class="field">
+            <label>Categoría padre (dejar vacío si es principal)</label>
+            <select id="cf-parent">
+              <option value="">— Categoría principal —</option>
+              ${parents.map((p) => `<option value="${p.id}" ${cat?.parent_id === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field"><label>Orden de aparición</label><input id="cf-order" type="number" value="${esc(cat?.sort_order ?? 0)}" /></div>
+          <div class="field full"><label>Descripción (Francés)</label><textarea id="cf-desc" rows="2">${esc(cat?.description || '')}</textarea></div>
+          <div class="field full"><label>Descripción (Español)</label><textarea id="cf-desc-es" rows="2">${esc(cat?.description_es || '')}</textarea></div>
+        </div>
+        <div class="check-row">
+          <label><input type="checkbox" id="cf-active" ${cat?.is_active !== false ? 'checked' : ''} /> Activa y visible en la web</label>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:10px;">
+          <button type="button" class="btn btn-outline" id="cf-cancel">Cancelar</button>
+          <button type="submit" class="btn btn-primary">${isEdit ? 'Guardar cambios' : 'Crear categoría'}</button>
+        </div>
+      </form>`
+    );
+
+    const preview = document.getElementById('cf-preview');
+    const imgInput = document.getElementById('cf-img');
+    document.getElementById('cf-file').addEventListener('change', async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      try {
+        const u = await uploadImageFile(f);
+        imgInput.value = u;
+        preview.src = u;
+        toast('Imagen subida');
+      } catch (err) {
+        toast(err.message, true);
+      }
+    });
+    document.getElementById('cf-cancel').addEventListener('click', closeModal);
+    document.getElementById('cat-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = {
+        name: document.getElementById('cf-name').value.trim(),
+        name_es: document.getElementById('cf-name-es').value.trim(),
+        parent_id: document.getElementById('cf-parent').value || null,
+        sort_order: Number(document.getElementById('cf-order').value || 0),
+        description: document.getElementById('cf-desc').value.trim(),
+        description_es: document.getElementById('cf-desc-es').value.trim(),
+        image_url: imgInput.value.trim(),
+        is_active: document.getElementById('cf-active').checked,
+      };
+      if (isEdit) await api(`/api/admin/categories/${cat.id}`, { method: 'PUT', body: JSON.stringify(payload) });
+      else await api('/api/admin/categories', { method: 'POST', body: JSON.stringify(payload) });
+      toast(isEdit ? 'Categoría actualizada' : 'Categoría creada');
+      closeModal();
+      renderCategories();
+    });
+  }
+
+  // ─── 4. Orders Management ────────────────────────────────────
+  async function renderOrders() {
+    const query = state.orderFilter ? `?status=${encodeURIComponent(state.orderFilter)}` : '';
+    const data = await api(`/api/admin/orders${query}`);
+    state.orders = data.orders || [];
+
+    const content = document.getElementById('admin-content');
+    content.innerHTML = `
+      <div class="panel">
+        <div class="panel-head">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <select id="order-status-filter" style="padding:9px 12px;border-radius:10px;border:1.5px solid var(--border);font-weight:600;">
+              <option value="">Todos los estados</option>
+              ${Object.entries(ORDER_STATUS_LABELS).map(([k, [lbl]]) => `<option value="${k}" ${state.orderFilter === k ? 'selected' : ''}>${lbl}</option>`).join('')}
+            </select>
+            <span class="pill pill-navy">${state.orders.length} pedido(s)</span>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Pedido</th><th>Cliente</th><th>Entrega</th><th>Pago</th><th>Total</th><th>Estado</th><th>Acciones</th></tr></thead>
+            <tbody>
+              ${state.orders.length
+                ? state.orders
+                    .map((o) => {
+                      const [sLbl, sCls] = ORDER_STATUS_LABELS[o.order_status] || [o.order_status, 'pill-navy'];
+                      const [pLbl, pCls] = PAY_STATUS_LABELS[o.payment_status] || [o.payment_status, 'pill-navy'];
+                      return `<tr>
+                        <td><strong>${esc(o.order_number)}</strong><br><small style="color:var(--muted);">${esc((o.created_at || '').slice(0, 16))}</small></td>
+                        <td><strong>${esc(o.customer_name)}</strong><br><small style="color:var(--muted);">${esc(o.customer_phone)}</small></td>
+                        <td>${esc(o.zone_name)}<br><small style="color:var(--muted);">${esc(o.address)}</small></td>
+                        <td>${esc(PAY_METHOD_LABELS[o.payment_method] || o.payment_method)}<br><span class="pill ${pCls}" style="margin-top:4px;">${pLbl}</span></td>
+                        <td><strong>${esc(fcfa(o.total_xof))}</strong></td>
+                        <td><span class="pill ${sCls}">${sLbl}</span></td>
+                        <td><button type="button" class="btn btn-navy btn-sm" data-view-order="${o.id}">Gestionar</button></td>
+                      </tr>`;
+                    })
+                    .join('')
+                : '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:26px;">No hay pedidos con este filtro.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('order-status-filter').addEventListener('change', (e) => {
+      state.orderFilter = e.target.value;
+      renderOrders();
+    });
+    content.querySelectorAll('[data-view-order]').forEach((b) =>
+      b.addEventListener('click', () => openOrderModal(state.orders.find((x) => x.id === Number(b.dataset.viewOrder))))
+    );
+  }
+
+  function openOrderModal(o) {
+    const cleanPhone = String(o.customer_phone || '').replace(/\D/g, '');
+    const waUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(`Bonjour ${o.customer_name}, concernant votre commande SIDJONG ${o.order_number} (${fcfa(o.total_xof)}) : `)}`;
+    openModal(
+      `Pedido ${o.order_number}`,
+      `
+      <div style="display:grid;gap:14px;">
+        <div style="background:var(--bg);padding:14px;border-radius:12px;font-size:0.9rem;">
+          <strong>Cliente:</strong> ${esc(o.customer_name)} · ${esc(o.customer_phone)} ${o.customer_email ? `· ${esc(o.customer_email)}` : ''}<br>
+          <strong>Entrega:</strong> ${esc(o.zone_name)} — ${esc(o.address)} (${esc(o.city)})<br>
+          ${o.notes ? `<strong>Notas:</strong> ${esc(o.notes)}<br>` : ''}
+          <strong>Método:</strong> ${esc(PAY_METHOD_LABELS[o.payment_method] || o.payment_method)}
+        </div>
+
+        <div>
+          <h4 style="margin:0 0 8px;color:var(--navy);">Artículos del pedido</h4>
+          ${(o.items || []).map((i) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);font-size:0.9rem;"><span>${i.qty}× ${esc(i.name)}</span><strong>${esc(fcfa(i.price_xof * i.qty))}</strong></div>`).join('')}
+          <div style="display:flex;justify-content:space-between;padding:8px 0;color:var(--muted);font-size:0.88rem;"><span>Envío (${esc(o.zone_name)})</span><span>${esc(fcfa(o.delivery_fee_xof))}</span></div>
+          <div style="display:flex;justify-content:space-between;padding:8px 0;font-size:1.05rem;font-weight:800;color:var(--navy);"><span>Total</span><span>${esc(fcfa(o.total_xof))}</span></div>
+        </div>
+
+        <form id="order-update-form" class="form-grid">
+          <div class="field">
+            <label>Estado del pedido</label>
+            <select id="of-status">
+              ${Object.entries(ORDER_STATUS_LABELS).map(([k, [lbl]]) => `<option value="${k}" ${o.order_status === k ? 'selected' : ''}>${lbl}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field">
+            <label>Estado del pago</label>
+            <select id="of-pay-status">
+              ${Object.entries(PAY_STATUS_LABELS).map(([k, [lbl]]) => `<option value="${k}" ${o.payment_status === k ? 'selected' : ''}>${lbl}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field full">
+            <label>Referencia Wave / Orange Money</label>
+            <input id="of-pay-ref" value="${esc(o.payment_ref || '')}" placeholder="Ej: WV-883421" />
+          </div>
+          <div class="field full" style="display:flex;flex-direction:row;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0;">
+            <a href="${esc(waUrl)}" target="_blank" rel="noopener" class="btn" style="background:#25d366;color:#fff;">WhatsApp al cliente ↗</a>
+            <button type="submit" class="btn btn-primary">Guardar actualización</button>
+          </div>
+        </form>
+      </div>`
+    );
+
+    document.getElementById('order-update-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await api(`/api/admin/orders/${o.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          order_status: document.getElementById('of-status').value,
+          payment_status: document.getElementById('of-pay-status').value,
+          payment_ref: document.getElementById('of-pay-ref').value.trim(),
+        }),
+      });
+      toast('Pedido actualizado');
+      closeModal();
+      renderOrders();
+    });
+  }
+
+  // ─── 5. Delivery Zones ───────────────────────────────────────
+  async function renderZones() {
+    const data = await api('/api/admin/zones');
+    state.zones = data.zones || [];
+    const content = document.getElementById('admin-content');
+    content.innerHTML = `
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Zonas y tarifas de envío en Senegal (FCFA)</h3>
+          <button type="button" class="btn btn-primary" id="new-zone-btn">+ Añadir zona</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Zona</th><th>Barrios / Ciudades</th><th>Coste</th><th>Gratis desde</th><th>Plazo</th><th>Acciones</th></tr></thead>
+            <tbody>
+              ${state.zones
+                .map(
+                  (z) => `<tr>
+                    <td><strong>${esc(z.name)}</strong></td>
+                    <td style="font-size:0.82rem;color:var(--muted);max-width:260px;">${esc(z.areas)}</td>
+                    <td><strong>${esc(fcfa(z.fee_xof))}</strong></td>
+                    <td>${z.free_above_xof ? esc(fcfa(z.free_above_xof)) : '—'}</td>
+                    <td>${esc(z.estimated_time)}</td>
+                    <td>
+                      <div style="display:flex;gap:6px;">
+                        <button type="button" class="btn btn-outline btn-sm" data-edit-zone="${z.id}">Editar</button>
+                        <button type="button" class="btn btn-danger btn-sm" data-del-zone="${z.id}">Eliminar</button>
+                      </div>
+                    </td>
+                  </tr>`
+                )
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+    document.getElementById('new-zone-btn').addEventListener('click', () => openZoneModal(null));
+    content.querySelectorAll('[data-edit-zone]').forEach((b) =>
+      b.addEventListener('click', () => openZoneModal(state.zones.find((x) => x.id === Number(b.dataset.editZone))))
+    );
+    content.querySelectorAll('[data-del-zone]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        if (!confirm('¿Eliminar esta zona de envío?')) return;
+        await api(`/api/admin/zones/${b.dataset.delZone}`, { method: 'DELETE' });
+        toast('Zona eliminada');
+        renderZones();
+      })
+    );
+  }
+
+  function openZoneModal(z) {
+    const isEdit = Boolean(z);
+    openModal(
+      isEdit ? 'Editar zona de envío' : 'Nueva zona de envío',
+      `
+      <form id="zone-form">
+        <div class="form-grid">
+          <div class="field"><label>Nombre (FR) *</label><input id="zf-name" required value="${esc(z?.name || '')}" /></div>
+          <div class="field"><label>Nombre (ES)</label><input id="zf-name-es" value="${esc(z?.name_es || '')}" /></div>
+          <div class="field full"><label>Barrios / ciudades cubiertas</label><input id="zf-areas" value="${esc(z?.areas || '')}" /></div>
+          <div class="field"><label>Coste envío (FCFA)</label><input id="zf-fee" type="number" min="0" value="${esc(z?.fee_xof ?? 1500)}" /></div>
+          <div class="field"><label>Gratis desde (FCFA, opcional)</label><input id="zf-free" type="number" min="0" value="${esc(z?.free_above_xof ?? '')}" /></div>
+          <div class="field"><label>Plazo estimado (FR)</label><input id="zf-time" value="${esc(z?.estimated_time || '')}" placeholder="2h à 4h" /></div>
+          <div class="field"><label>Plazo estimado (ES)</label><input id="zf-time-es" value="${esc(z?.estimated_time_es || '')}" placeholder="2h a 4h" /></div>
+          <div class="field"><label>Orden</label><input id="zf-order" type="number" value="${esc(z?.sort_order ?? 1)}" /></div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:8px;">
+          <button type="button" class="btn btn-outline" id="zf-cancel">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar zona</button>
+        </div>
+      </form>`
+    );
+    document.getElementById('zf-cancel').addEventListener('click', closeModal);
+    document.getElementById('zone-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = {
+        name: document.getElementById('zf-name').value.trim(),
+        name_es: document.getElementById('zf-name-es').value.trim(),
+        areas: document.getElementById('zf-areas').value.trim(),
+        fee_xof: Number(document.getElementById('zf-fee').value || 0),
+        free_above_xof: document.getElementById('zf-free').value === '' ? null : Number(document.getElementById('zf-free').value),
+        estimated_time: document.getElementById('zf-time').value.trim(),
+        estimated_time_es: document.getElementById('zf-time-es').value.trim(),
+        sort_order: Number(document.getElementById('zf-order').value || 0),
+      };
+      if (isEdit) await api(`/api/admin/zones/${z.id}`, { method: 'PUT', body: JSON.stringify(payload) });
+      else await api('/api/admin/zones', { method: 'POST', body: JSON.stringify(payload) });
+      toast('Zona guardada');
+      closeModal();
+      renderZones();
+    });
+  }
+
+  // ─── 6. Contact Messages ─────────────────────────────────────
+  async function renderMessages() {
+    const data = await api('/api/admin/messages');
+    state.messages = data.messages || [];
+    const content = document.getElementById('admin-content');
+    content.innerHTML = `
+      <div class="panel">
+        <div class="panel-head"><h3>Mensajes recibidos (${state.messages.length})</h3></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Fecha</th><th>Cliente</th><th>Asunto / Mensaje</th><th>Estado</th><th>Acción</th></tr></thead>
+            <tbody>
+              ${state.messages.length
+                ? state.messages
+                    .map(
+                      (m) => `<tr>
+                        <td style="font-size:0.8rem;color:var(--muted);">${esc((m.created_at || '').slice(0, 16))}</td>
+                        <td><strong>${esc(m.name)}</strong><br><small>${esc(m.phone || m.email)}</small></td>
+                        <td><strong>${esc(m.subject || 'Consulta')}</strong><br><small style="color:var(--muted);">${esc(m.message)}</small></td>
+                        <td><span class="pill ${m.status === 'new' ? 'pill-amber' : 'pill-green'}">${m.status === 'new' ? 'Nuevo' : 'Leído'}</span></td>
+                        <td><button type="button" class="btn btn-outline btn-sm" data-mark-msg="${m.id}" data-next="${m.status === 'new' ? 'read' : 'new'}">${m.status === 'new' ? 'Marcar leído' : 'Marcar nuevo'}</button></td>
+                      </tr>`
+                    )
+                    .join('')
+                : '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px;">Aún no hay mensajes.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+    content.querySelectorAll('[data-mark-msg]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        await api(`/api/admin/messages/${b.dataset.markMsg}`, {
+          method: 'PUT',
+          body: JSON.stringify({ status: b.dataset.next }),
+        });
+        renderMessages();
+      })
+    );
+  }
+
+  // ─── 7. Settings & Security ──────────────────────────────────
+  async function renderSettings() {
+    const data = await api('/api/admin/settings');
+    state.settings = data.settings || {};
+    const s = state.settings;
+    const content = document.getElementById('admin-content');
+    content.innerHTML = `
+      <form id="settings-form" class="panel">
+        <div class="panel-head">
+          <h3>Datos de la tienda, pagos móviles y banner principal</h3>
+          <button type="submit" class="btn btn-primary">Guardar ajustes</button>
+        </div>
+        <div class="form-grid">
+          <div class="field"><label>Número WhatsApp (solo dígitos, con 221)</label><input name="whatsapp_number" value="${esc(s.whatsapp_number || '')}" placeholder="221770000000" /></div>
+          <div class="field"><label>Teléfono visible</label><input name="phone_display" value="${esc(s.phone_display || '')}" placeholder="+221 77 000 00 00" /></div>
+          <div class="field"><label>Email de contacto</label><input name="email" value="${esc(s.email || '')}" /></div>
+          <div class="field"><label>Horario (FR)</label><input name="hours_fr" value="${esc(s.hours_fr || '')}" /></div>
+          <div class="field"><label>Número Wave Senegal</label><input name="wave_number" value="${esc(s.wave_number || '')}" /></div>
+          <div class="field"><label>Titular cuenta Wave</label><input name="wave_name" value="${esc(s.wave_name || '')}" /></div>
+          <div class="field"><label>Número Orange Money</label><input name="orange_money_number" value="${esc(s.orange_money_number || '')}" /></div>
+          <div class="field"><label>Código USSD Orange Money</label><input name="orange_money_code" value="${esc(s.orange_money_code || '')}" /></div>
+          <div class="field full"><label>Barra superior promocional (FR)</label><input name="promo_bar_fr" value="${esc(s.promo_bar_fr || '')}" /></div>
+          <div class="field full"><label>Barra superior promocional (ES)</label><input name="promo_bar_es" value="${esc(s.promo_bar_es || '')}" /></div>
+          <div class="field full"><label>Titular Hero principal (FR)</label><input name="hero_title_fr" value="${esc(s.hero_title_fr || '')}" /></div>
+          <div class="field full"><label>Titular Hero principal (ES)</label><input name="hero_title_es" value="${esc(s.hero_title_es || '')}" /></div>
+          <div class="field full"><label>Subtítulo Hero (FR)</label><textarea name="hero_subtitle_fr" rows="2">${esc(s.hero_subtitle_fr || '')}</textarea></div>
+          <div class="field full"><label>Subtítulo Hero (ES)</label><textarea name="hero_subtitle_es" rows="2">${esc(s.hero_subtitle_es || '')}</textarea></div>
+        </div>
+      </form>
+
+      <form id="password-form" class="panel" style="max-width:520px;">
+        <div class="panel-head"><h3>Cambiar contraseña del administrador</h3></div>
+        <div class="field"><label>Contraseña actual</label><input id="pw-cur" type="password" required /></div>
+        <div class="field"><label>Nueva contraseña (mínimo 8 caracteres)</label><input id="pw-new" type="password" required minlength="8" /></div>
+        <button type="submit" class="btn btn-navy">Actualizar contraseña</button>
+      </form>
+    `;
+
+    document.getElementById('settings-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = {};
+      new FormData(e.target).forEach((v, k) => {
+        payload[k] = String(v);
+      });
+      await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify(payload) });
+      toast('Ajustes guardados. La tienda ya refleja los cambios.');
+    });
+
+    document.getElementById('password-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await api('/api/auth/password', {
+          method: 'POST',
+          body: JSON.stringify({
+            current_password: document.getElementById('pw-cur').value,
+            new_password: document.getElementById('pw-new').value,
+          }),
+        });
+        toast('Contraseña actualizada correctamente');
+        e.target.reset();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    });
+  }
+
+  // ─── Bootstrap ───────────────────────────────────────────────
+  function init() {
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('login-error');
+      errEl.classList.add('hide');
+      try {
+        const data = await api('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({
+            username: document.getElementById('login-user').value.trim(),
+            password: document.getElementById('login-pass').value,
+          }),
+        });
+        showShell(data.user);
+      } catch (err) {
+        errEl.textContent = 'Usuario o contraseña incorrectos.';
+        errEl.classList.remove('hide');
+      }
+    });
+
+    document.getElementById('logout-btn').addEventListener('click', async () => {
+      await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
+      showLogin();
+    });
+
+    document.querySelectorAll('.nav-item[data-tab]').forEach((btn) =>
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab))
+    );
+    document.getElementById('mobile-menu-btn').addEventListener('click', () => {
+      document.getElementById('admin-sidebar').classList.toggle('open');
+    });
+    document.getElementById('modal-close-btn').addEventListener('click', closeModal);
+    document.getElementById('modal-backdrop').addEventListener('click', (e) => {
+      if (e.target.id === 'modal-backdrop') closeModal();
+    });
+
+    // Check existing session
+    fetch('/api/auth/me', { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.user) showShell(data.user);
+        else showLogin();
+      })
+      .catch(showLogin);
+  }
+
+  init();
+})();

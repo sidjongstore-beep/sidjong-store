@@ -1,0 +1,658 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { DatabaseSync } = require('node:sqlite');
+const { hashPassword } = require('./auth');
+
+const DATA_DIR = path.join(__dirname, '..', 'data');
+const DB_PATH = path.join(DATA_DIR, 'sidjong.db');
+
+function slugify(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80) || 'item';
+}
+
+function initDatabase() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const db = new DatabaseSync(DB_PATH);
+  db.exec('PRAGMA journal_mode = WAL;');
+  db.exec('PRAGMA foreign_keys = ON;');
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      username TEXT UNIQUE NOT NULL,
+      password_hash TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'admin',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS sessions (
+      token TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS categories (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      name_es TEXT DEFAULT '',
+      slug TEXT UNIQUE NOT NULL,
+      description TEXT DEFAULT '',
+      description_es TEXT DEFAULT '',
+      image_url TEXT DEFAULT '',
+      parent_id INTEGER DEFAULT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (parent_id) REFERENCES categories(id) ON DELETE SET NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS products (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      name_es TEXT DEFAULT '',
+      slug TEXT UNIQUE NOT NULL,
+      category_id INTEGER DEFAULT NULL,
+      subcategory_id INTEGER DEFAULT NULL,
+      price_xof INTEGER NOT NULL DEFAULT 0,
+      compare_price_xof INTEGER DEFAULT NULL,
+      description TEXT DEFAULT '',
+      description_es TEXT DEFAULT '',
+      stock INTEGER NOT NULL DEFAULT 0,
+      sku TEXT DEFAULT '',
+      image_url TEXT DEFAULT '',
+      gallery_json TEXT NOT NULL DEFAULT '[]',
+      specs_json TEXT NOT NULL DEFAULT '[]',
+      is_featured INTEGER NOT NULL DEFAULT 0,
+      is_new INTEGER NOT NULL DEFAULT 0,
+      is_offer INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE SET NULL,
+      FOREIGN KEY (subcategory_id) REFERENCES categories(id) ON DELETE SET NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS delivery_zones (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      name_es TEXT DEFAULT '',
+      areas TEXT DEFAULT '',
+      fee_xof INTEGER NOT NULL DEFAULT 0,
+      free_above_xof INTEGER DEFAULT NULL,
+      estimated_time TEXT DEFAULT '',
+      estimated_time_es TEXT DEFAULT '',
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1
+    );
+
+    CREATE TABLE IF NOT EXISTS orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_number TEXT UNIQUE NOT NULL,
+      customer_name TEXT NOT NULL,
+      customer_phone TEXT NOT NULL,
+      customer_email TEXT DEFAULT '',
+      zone_id INTEGER DEFAULT NULL,
+      zone_name TEXT DEFAULT '',
+      address TEXT NOT NULL,
+      city TEXT DEFAULT 'Dakar',
+      notes TEXT DEFAULT '',
+      payment_method TEXT NOT NULL,
+      payment_status TEXT NOT NULL DEFAULT 'pending',
+      payment_ref TEXT DEFAULT '',
+      order_status TEXT NOT NULL DEFAULT 'pending',
+      subtotal_xof INTEGER NOT NULL DEFAULT 0,
+      delivery_fee_xof INTEGER NOT NULL DEFAULT 0,
+      total_xof INTEGER NOT NULL DEFAULT 0,
+      items_json TEXT NOT NULL DEFAULT '[]',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (zone_id) REFERENCES delivery_zones(id) ON DELETE SET NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS contact_messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      phone TEXT DEFAULT '',
+      email TEXT DEFAULT '',
+      subject TEXT DEFAULT '',
+      message TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'new',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL DEFAULT ''
+    );
+  `);
+
+  seedIfEmpty(db);
+  return db;
+}
+
+function seedIfEmpty(db) {
+  // Default admin user
+  const userCount = db.prepare('SELECT COUNT(*) AS cnt FROM users').get().cnt;
+  if (userCount === 0) {
+    const defaultPass = process.env.SIDJONG_ADMIN_PASSWORD || 'Sidjong2026!';
+    db.prepare('INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)').run(
+      'admin',
+      hashPassword(defaultPass),
+      'admin'
+    );
+  }
+
+  // Default settings
+  const defaultSettings = {
+    store_name: 'SIDJONG',
+    tagline_fr: 'Achetez • Gagnez du temps • En toute confiance',
+    tagline_es: 'Compra • Ahorra tiempo • Con total confianza',
+    whatsapp_number: '221770000000',
+    phone_display: '+221 77 000 00 00',
+    email: 'contact@sidjong.sn',
+    address_fr: 'Dakar, Sénégal — Livraison dans tout le pays',
+    address_es: 'Dakar, Senegal — Envíos a todo el país',
+    hours_fr: 'Lun - Sam : 09h00 - 20h00 · Dim : 10h00 - 17h00',
+    hours_es: 'Lun - Sáb: 09:00 - 20:00 · Dom: 10:00 - 17:00',
+    wave_number: '+221 77 000 00 00',
+    wave_name: 'SIDJONG BOUTIQUE',
+    orange_money_number: '+221 77 000 00 00',
+    orange_money_code: '#144*391#',
+    hero_badge_fr: 'Livraison express à Dakar & partout au Sénégal',
+    hero_badge_es: 'Envío exprés en Dakar y todo Senegal',
+    hero_title_fr: 'La tech & le pratique, livrés vite chez vous',
+    hero_title_es: 'Tecnología y hogar, directo a tu puerta',
+    hero_subtitle_fr: 'Accessoires mobiles, informatique et essentiels maison sélectionnés pour durer. Payez facilement avec Wave, Orange Money ou à la livraison.',
+    hero_subtitle_es: 'Accesorios móviles, informática y esenciales del hogar seleccionados para durar. Paga fácil con Wave, Orange Money o contra entrega.',
+    hero_cta_fr: 'Découvrir la boutique',
+    hero_cta_es: 'Explorar la tienda',
+    promo_bar_fr: 'Livraison GRATUITE à Dakar dès 50 000 FCFA · Paiement Wave, Orange Money & à la livraison',
+    promo_bar_es: 'Envío GRATIS en Dakar desde 50.000 FCFA · Pago Wave, Orange Money y contra entrega',
+    instagram_url: 'https://instagram.com/sidjong.sn',
+    facebook_url: 'https://facebook.com/sidjong.sn',
+    tiktok_url: 'https://tiktok.com/@sidjong.sn',
+    currency: 'FCFA',
+  };
+
+  const upsertSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
+  for (const [key, value] of Object.entries(defaultSettings)) {
+    upsertSetting.run(key, String(value));
+  }
+
+  // Seed categories if empty
+  const catCount = db.prepare('SELECT COUNT(*) AS cnt FROM categories').get().cnt;
+  if (catCount === 0) {
+    const insCat = db.prepare(`
+      INSERT INTO categories (name, name_es, slug, description, description_es, image_url, parent_id, sort_order, is_active)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+    `);
+
+    const cMobile = insCat.run(
+      'Accessoires Mobiles',
+      'Accesorios para móviles',
+      'accessoires-mobiles',
+      'Coques, chargeurs rapides, câbles, écouteurs, supports et protection écran.',
+      'Fundas, cargadores rápidos, cables, auriculares, soportes y protectores.',
+      '/images/cat-mobile.png',
+      null,
+      1
+    ).lastInsertRowid;
+
+    const cInfo = insCat.run(
+      'Informatique',
+      'Ordenadores e informática',
+      'informatique',
+      'Souris, claviers, clés USB, adaptateurs, hubs USB-C et accessoires PC.',
+      'Ratones, teclados, memorias USB, adaptadores, hubs USB-C y accesorios para portátil.',
+      '/images/cat-computers.png',
+      null,
+      2
+    ).lastInsertRowid;
+
+    const cHome = insCat.run(
+      'Maison & Cuisine',
+      'Hogar y cocina',
+      'maison-cuisine',
+      'Petits ustensiles malins, accessoires pratiques et essentiels du quotidien.',
+      'Pequeños utensilios, accesorios prácticos y artículos para el día a día.',
+      '/images/cat-home.png',
+      null,
+      3
+    ).lastInsertRowid;
+
+    const cOthers = insCat.run(
+      'Autres Produits',
+      'Otros productos',
+      'autres-produits',
+      'Enceintes, gadgets tendance et nouvelles trouvailles ajoutées régulièrement.',
+      'Altavoces, gadgets y nuevas categorías flexibles para el futuro.',
+      '/images/cat-others.png',
+      null,
+      4
+    ).lastInsertRowid;
+
+    // Subcategories
+    const sCoques = insCat.run('Coques & Protection', 'Fundas y protección', 'coques-protection', '', '', '', cMobile, 1).lastInsertRowid;
+    const sChargeurs = insCat.run('Chargeurs & Câbles', 'Cargadores y cables', 'chargeurs-cables', '', '', '', cMobile, 2).lastInsertRowid;
+    const sAudio = insCat.run('Audio & Écouteurs', 'Audio y auriculares', 'audio-ecouteurs', '', '', '', cMobile, 3).lastInsertRowid;
+    const sBatteries = insCat.run('Batteries Externes', 'Baterías externas', 'batteries-externes', '', '', '', cMobile, 4).lastInsertRowid;
+    const sClaviers = insCat.run('Claviers & Souris', 'Teclados y ratones', 'claviers-souris', '', '', '', cInfo, 1).lastInsertRowid;
+    const sHubs = insCat.run('Hubs & Adaptateurs', 'Hubs y adaptadores', 'hubs-adaptateurs', '', '', '', cInfo, 2).lastInsertRowid;
+    const sStockage = insCat.run('Stockage & Clés USB', 'Almacenamiento USB', 'stockage-usb', '', '', '', cInfo, 3).lastInsertRowid;
+    const sCuisine = insCat.run('Cuisine pratique', 'Cocina práctica', 'cuisine-pratique', '', '', '', cHome, 1).lastInsertRowid;
+    const sEnceintes = insCat.run('Enceintes & Lifestyle', 'Altavoces y lifestyle', 'enceintes-lifestyle', '', '', '', cOthers, 1).lastInsertRowid;
+
+    // Seed Products with realistic Senegal FCFA (XOF) prices
+    const insProd = db.prepare(`
+      INSERT INTO products (
+        name, name_es, slug, category_id, subcategory_id,
+        price_xof, compare_price_xof, description, description_es,
+        stock, sku, image_url, gallery_json, specs_json,
+        is_featured, is_new, is_offer, is_active
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+    `);
+
+    const products = [
+      {
+        name: 'Chargeur Rapide GaN 65W + Câble USB-C',
+        name_es: 'Cargador Rápido GaN 65W + Cable USB-C',
+        slug: 'chargeur-rapide-gan-65w-usbc',
+        cat: cMobile,
+        sub: sChargeurs,
+        price: 14500,
+        compare: 18500,
+        desc: 'Chargeur compact haute puissance technologie GaN 65W. Rechargez rapidement votre smartphone, tablette ou PC portable USB-C sans surchauffe. Livré avec câble tressé USB-C vers USB-C renforcé de 1,5 m.',
+        desc_es: 'Cargador compacto de alta potencia tecnología GaN 65W. Carga rápido tu smartphone, tablet o portátil USB-C sin sobrecalentamiento. Incluye cable trenzado USB-C reforzado de 1,5 m.',
+        stock: 28,
+        sku: 'SDJ-MOB-001',
+        img: '/images/prod-charger-gan.png',
+        gallery: ['/images/prod-charger-gan.png', '/images/cat-mobile.png'],
+        specs: ['Puissance : 65W Power Delivery 3.0', 'Ports : 2× USB-C + 1× USB-A', 'Câble inclus : USB-C tressé 1,5 m', 'Protection surtension & chaleur'],
+        featured: 1,
+        isNew: 1,
+        offer: 1,
+      },
+      {
+        name: 'Coque Magnétique Matte Navy Pro',
+        name_es: 'Funda Magnética Matte Navy Pro',
+        slug: 'coque-magnetique-matte-navy-pro',
+        cat: cMobile,
+        sub: sCoques,
+        price: 6500,
+        compare: 8500,
+        desc: 'Coque antichoc ultra-fine finition mate douce au toucher, anneau magnétique intégré compatible charge sans fil et rebord photo surélevé. Disponible pour iPhone 13, 14, 15 et 16.',
+        desc_es: 'Funda antigolpes ultrafina con acabado mate suave al tacto, anillo magnético integrado compatible con carga inalámbrica y borde de cámara elevado. Disponible para iPhone 13, 14, 15 y 16.',
+        stock: 42,
+        sku: 'SDJ-MOB-002',
+        img: '/images/prod-case-magsafe.png',
+        gallery: ['/images/prod-case-magsafe.png', '/images/cat-mobile.png'],
+        specs: ['Compatibilité : Charge magnétique', 'Matériau : Silicone liquide & polycarbonate', 'Protection coins renforcés 360°', 'Coloris : Bleu Marine SIDJONG'],
+        featured: 1,
+        isNew: 0,
+        offer: 1,
+      },
+      {
+        name: 'Câble USB-C Tressé 100W Orange/Navy',
+        name_es: 'Cable USB-C Trenzado 100W Naranja/Navy',
+        slug: 'cable-usbc-tresse-100w-orange-navy',
+        cat: cMobile,
+        sub: sChargeurs,
+        price: 4900,
+        compare: 6900,
+        desc: 'Câble ultra-résistant en nylon tressé bicolore compatible charge rapide Power Delivery 100W et transfert de données haute vitesse. Connecteurs aluminium anti-casse, longueur 1,8 m.',
+        desc_es: 'Cable ultrarresistente en nylon trenzado bicolor compatible con carga rápida Power Delivery 100W y transferencia de datos de alta velocidad. Conectores de aluminio reforzado, 1,8 m.',
+        stock: 46,
+        sku: 'SDJ-MOB-003',
+        img: '/images/prod-cable-usbc.png',
+        gallery: ['/images/prod-cable-usbc.png', '/images/cat-mobile.png'],
+        specs: ['Puissance max : 100W PD (5A)', 'Longueur : 1,8 mètre', 'Gaine : Nylon tressé renforcé', 'Testé 20 000 pliures'],
+        featured: 1,
+        isNew: 1,
+        offer: 1,
+      },
+      {
+        name: 'Batterie Externe 20 000 mAh PD 22.5W',
+        name_es: 'Batería Externa 20.000 mAh PD 22.5W',
+        slug: 'batterie-externe-20000mah-pd',
+        cat: cMobile,
+        sub: sBatteries,
+        price: 16500,
+        compare: null,
+        desc: 'Ne tombez plus jamais en panne de batterie. Power bank fine haute capacité 20 000 mAh avec écran LED de pourcentage exact et charge rapide 22.5W pour jusqu’à 4 recharges complètes.',
+        desc_es: 'No te quedes sin batería. Power bank delgada de alta capacidad 20.000 mAh con pantalla LED de porcentaje exacto y carga rápida 22.5W para hasta 4 cargas completas.',
+        stock: 24,
+        sku: 'SDJ-MOB-004',
+        img: '/images/prod-powerbank.png',
+        gallery: ['/images/prod-powerbank.png', '/images/cat-others.png'],
+        specs: ['Capacité : 20 000 mAh réels', 'Sorties : 2× USB-A + 1× USB-C PD', 'Affichage : Écran LED numérique', 'Format fin adapté poche & sac'],
+        featured: 1,
+        isNew: 1,
+        offer: 0,
+      },
+      {
+        name: 'Hub USB-C 7-en-1 Aluminium HDMI 4K',
+        name_es: 'Hub USB-C 7-en-1 Aluminio HDMI 4K',
+        slug: 'hub-usbc-7-en-1-aluminium',
+        cat: cInfo,
+        sub: sHubs,
+        price: 18000,
+        compare: 22000,
+        desc: 'Transformez votre ordinateur portable en station complète : HDMI 4K, 3 ports USB 3.0 rapides, charge Power Delivery 100W et lecteurs de cartes SD / microSD en boîtier aluminium brossé.',
+        desc_es: 'Convierte tu portátil en una estación completa: HDMI 4K, 3 puertos USB 3.0 rápidos, carga Power Delivery 100W y lectores SD / microSD en aluminio cepillado.',
+        stock: 15,
+        sku: 'SDJ-INF-001',
+        img: '/images/prod-hub-usbc.png',
+        gallery: ['/images/prod-hub-usbc.png', '/images/cat-computers.png'],
+        specs: ['Vidéo : HDMI 4K @ 30Hz', 'Données : 3× USB 3.0 (5 Gbps)', 'Charge pass-through : 100W PD', 'Compatible Mac, Windows & iPad'],
+        featured: 1,
+        isNew: 0,
+        offer: 1,
+      },
+      {
+        name: 'Pack Clavier + Souris Sans Fil Slim',
+        name_es: 'Pack Teclado + Ratón Inalámbrico Slim',
+        slug: 'pack-clavier-souris-sans-fil-slim',
+        cat: cInfo,
+        sub: sClaviers,
+        price: 22500,
+        compare: null,
+        desc: 'Ensemble bureau moderne et silencieux : clavier compact azerty/qwerty réactif et souris ergonomique précise. Un seul récepteur USB plug-and-play et mode double Bluetooth.',
+        desc_es: 'Set de oficina moderno y silencioso: teclado compacto de perfil bajo y ratón ergonómico preciso. Un solo receptor USB plug-and-play y modo Bluetooth.',
+        stock: 12,
+        sku: 'SDJ-INF-002',
+        img: '/images/prod-keyboard-mouse.png',
+        gallery: ['/images/prod-keyboard-mouse.png', '/images/cat-computers.png'],
+        specs: ['Connexion : 2.4 GHz + Bluetooth 5.0', 'Frappe : Touches ciseaux silencieuses', 'Souris : 800 / 1200 / 1600 DPI', 'Batterie longue durée rechargeable'],
+        featured: 1,
+        isNew: 1,
+        offer: 0,
+      },
+      {
+        name: 'Clé USB 3.2 Métal Haute Vitesse 128 Go',
+        name_es: 'Memoria USB 3.2 Metal Alta Velocidad 128 GB',
+        slug: 'cle-usb-metal-128go',
+        cat: cInfo,
+        sub: sStockage,
+        price: 8500,
+        compare: 11000,
+        desc: 'Clé USB compacte en alliage métallique résistant aux chocs et à la poussière. Double connectique pratique pour transférer vos fichiers entre téléphone, tablette et ordinateur.',
+        desc_es: 'Memoria USB compacta en aleación metálica resistente a golpes y polvo. Doble conector práctico para pasar archivos entre móvil, tablet y ordenador.',
+        stock: 35,
+        sku: 'SDJ-INF-003',
+        img: '/images/cat-computers.png',
+        gallery: ['/images/cat-computers.png'],
+        specs: ['Capacité : 128 Go', 'Vitesse lecture : jusqu’à 150 Mo/s', 'Boîtier métal anti-choc', 'Garantie 12 mois'],
+        featured: 0,
+        isNew: 0,
+        offer: 1,
+      },
+      {
+        name: 'Mini Blender Portable Rechargeable USB-C',
+        name_es: 'Mini Batidora Portátil Recargable USB-C',
+        slug: 'mini-blender-portable-rechargeable',
+        cat: cHome,
+        sub: sCuisine,
+        price: 13900,
+        compare: 17000,
+        desc: 'Préparez vos jus frais, smoothies mangue-bissap et shakes en 40 secondes partout : maison, bureau ou salle de sport. 6 lames inox puissantes, bouteille 420 ml sans BPA.',
+        desc_es: 'Prepara zumos frescos, smoothies y batidos en 40 segundos en cualquier lugar: casa, oficina o gimnasio. 6 cuchillas de acero inoxidable, botella 420 ml libre de BPA.',
+        stock: 21,
+        sku: 'SDJ-MAI-001',
+        img: '/images/prod-blender.png',
+        gallery: ['/images/prod-blender.png', '/images/cat-home.png'],
+        specs: ['Capacité : 420 ml sans BPA', 'Lames : 6 lames acier inox 304', 'Recharge : USB-C (12–15 cycles)', 'Nettoyage facile en 10 secondes'],
+        featured: 1,
+        isNew: 1,
+        offer: 1,
+      },
+      {
+        name: 'Balance de Cuisine Digitale Précision 1g',
+        name_es: 'Báscula de Cocina Digital Precisión 1g',
+        slug: 'balance-cuisine-digitale-precision',
+        cat: cHome,
+        sub: sCuisine,
+        price: 9500,
+        compare: null,
+        desc: 'Plateau en acier inoxydable brossé facile à nettoyer, précision au gramme jusqu’à 5 kg, fonction tare instantanée et écran LCD rétroéclairé ultra lisible.',
+        desc_es: 'Superficie en acero inoxidable cepillado fácil de limpiar, precisión de 1 g hasta 5 kg, función tara instantánea y pantalla LCD retroiluminada muy legible.',
+        stock: 17,
+        sku: 'SDJ-MAI-002',
+        img: '/images/prod-smart-scale.png',
+        gallery: ['/images/prod-smart-scale.png', '/images/cat-home.png'],
+        specs: ['Capacité max : 5 kg (précision 1 g)', 'Unités : g / ml / oz / lb', 'Plateau : Acier inox anti-traces', 'Arrêt automatique économe'],
+        featured: 0,
+        isNew: 1,
+        offer: 0,
+      },
+      {
+        name: 'Enceinte Bluetooth Étanche Nomad Bass',
+        name_es: 'Altavoz Bluetooth Resistente al Agua Nomad Bass',
+        slug: 'enceinte-bluetooth-etanche-nomad',
+        cat: cOthers,
+        sub: sEnceintes,
+        price: 17500,
+        compare: 21500,
+        desc: 'Son puissant 360° dans un format compact idéal pour la maison, les sorties à la plage ou entre amis. Certification IPX6 étanche aux éclaboussures et 14h d’autonomie.',
+        desc_es: 'Sonido potente 360° en un formato compacto ideal para casa, salidas a la playa o reuniones. Certificación IPX6 resistente a salpicaduras y 14h de batería.',
+        stock: 14,
+        sku: 'SDJ-AUT-001',
+        img: '/images/prod-speaker.png',
+        gallery: ['/images/prod-speaker.png', '/images/cat-others.png'],
+        specs: ['Puissance : 16W stéréo basses', 'Autonomie : 14 heures', 'Étanchéité : IPX6', 'Bluetooth 5.3 + entrée AUX & microSD'],
+        featured: 1,
+        isNew: 1,
+        offer: 1,
+      },
+      {
+        name: 'Support Téléphone Bureau Pliable Alu',
+        name_es: 'Soporte Plegable Aluminio para Móvil',
+        slug: 'support-telephone-bureau-pliable-alu',
+        cat: cMobile,
+        sub: sCoques,
+        price: 5500,
+        compare: null,
+        desc: 'Support réglable en alliage d’aluminium robuste pour appels vidéo, films ou travail au bureau. Pliable à plat pour l’emporter partout dans votre sac.',
+        desc_es: 'Soporte ajustable en aleación de aluminio resistente para videollamadas, vídeos o trabajo. Se pliega plano para llevarlo cómodamente en el bolso.',
+        stock: 30,
+        sku: 'SDJ-MOB-005',
+        img: '/images/prod-stand.png',
+        gallery: ['/images/prod-stand.png', '/images/cat-mobile.png'],
+        specs: ['Matériau : Aluminium + patins silicone', 'Inclinaison réglable double axe', 'Compatible 4 à 11 pouces', 'Ouverture passage câble de charge'],
+        featured: 0,
+        isNew: 0,
+        offer: 0,
+      },
+      {
+        name: 'Mug Isotherme Nomade Double Paroi',
+        name_es: 'Taza Térmica Nómada Doble Pared',
+        slug: 'mug-isotherme-nomade-double-paroi',
+        cat: cHome,
+        sub: sCuisine,
+        price: 7900,
+        compare: 9900,
+        desc: 'Gardez votre café Touba chaud ou votre jus frais pendant des heures. Intérieur acier inoxydable alimentaire, couvercle étanche anti-fuite avec joint orange signature.',
+        desc_es: 'Mantén tu café caliente o tu bebida fría durante horas. Interior de acero inoxidable alimentario y tapa hermética antifugas con anillo naranja.',
+        stock: 22,
+        sku: 'SDJ-MAI-003',
+        img: '/images/prod-mug.png',
+        gallery: ['/images/prod-mug.png', '/images/cat-home.png'],
+        specs: ['Capacité : 380 ml', 'Isolation : 6h chaud / 12h froid', 'Acier inox 304 sans BPA', 'Format porte-gobelet voiture'],
+        featured: 0,
+        isNew: 1,
+        offer: 1,
+      },
+      {
+        name: 'Anneau Lumineux LED Selfie Clip',
+        name_es: 'Aro de Luz LED Selfie Clip Portátil',
+        slug: 'anneau-lumineux-led-selfie-clip',
+        cat: cOthers,
+        sub: sEnceintes,
+        price: 5900,
+        compare: 7900,
+        desc: 'Éclairage professionnel compact pour vos vidéos TikTok, stories Instagram, photos produits et appels vidéo. 3 températures de lumière réglables et recharge USB.',
+        desc_es: 'Iluminación compacta profesional para tus vídeos, fotos de producto y videollamadas. 3 temperaturas de luz regulables y recarga USB.',
+        stock: 26,
+        sku: 'SDJ-AUT-002',
+        img: '/images/prod-led-ring.png',
+        gallery: ['/images/prod-led-ring.png', '/images/cat-others.png'],
+        specs: ['3 modes : chaud / neutre / froid', 'Clip universel smartphone & PC', 'Autonomie : jusqu’à 3h en continu', 'Poids plume format poche'],
+        featured: 0,
+        isNew: 1,
+        offer: 1,
+      },
+    ];
+
+    for (const p of products) {
+      insProd.run(
+        p.name,
+        p.name_es,
+        p.slug,
+        p.cat,
+        p.sub,
+        p.price,
+        p.compare,
+        p.desc,
+        p.desc_es,
+        p.stock,
+        p.sku,
+        p.img,
+        JSON.stringify(p.gallery),
+        JSON.stringify(p.specs),
+        p.featured,
+        p.isNew,
+        p.offer
+      );
+    }
+  }
+
+  // Delivery zones in Senegal
+  const zoneCount = db.prepare('SELECT COUNT(*) AS cnt FROM delivery_zones').get().cnt;
+  if (zoneCount === 0) {
+    const insZone = db.prepare(`
+      INSERT INTO delivery_zones (name, name_es, areas, fee_xof, free_above_xof, estimated_time, estimated_time_es, sort_order, is_active)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+    `);
+    insZone.run(
+      'Dakar Centre',
+      'Dakar Centro',
+      'Plateau, Médina, Fann, Point E, Fass, Colobane, Gueule Tapée',
+      1500,
+      50000,
+      '2h à 4h (même jour)',
+      '2h a 4h (mismo día)',
+      1
+    );
+    insZone.run(
+      'Dakar Nord & Almadies',
+      'Dakar Norte y Almadies',
+      'Almadies, Ngor, Yoff, Ouakam, Mermoz, Sacré-Cœur, Liberté, Parcelles Assainies',
+      2000,
+      50000,
+      'Même jour (3h à 6h)',
+      'Mismo día (3h a 6h)',
+      2
+    );
+    insZone.run(
+      'Banlieue & Rufisque',
+      'Suburbios y Rufisque',
+      'Pikine, Guédiawaye, Thiaroye, Mbao, Keur Massar, Rufisque, Bargny',
+      2500,
+      60000,
+      '24h ouvrées',
+      '24h laborables',
+      3
+    );
+    insZone.run(
+      'Thiès, Mbour & Saly',
+      'Thiès, Mbour y Saly',
+      'Diamniadio, Thiès, Mbour, Saly, Somone, Popenguine, Tivaouane',
+      3000,
+      80000,
+      '24h à 48h',
+      '24h a 48h',
+      4
+    );
+    insZone.run(
+      'Autres régions du Sénégal',
+      'Otras regiones de Senegal',
+      'Saint-Louis, Touba, Kaolack, Ziguinchor, Louga, Diourbel, Tambacounda, Kolda',
+      4000,
+      100000,
+      '48h à 72h',
+      '48h a 72h',
+      5
+    );
+  }
+
+  // Sample orders for immediate admin demo
+  const orderCount = db.prepare('SELECT COUNT(*) AS cnt FROM orders').get().cnt;
+  if (orderCount === 0) {
+    const insOrder = db.prepare(`
+      INSERT INTO orders (
+        order_number, customer_name, customer_phone, customer_email,
+        zone_id, zone_name, address, city, notes,
+        payment_method, payment_status, payment_ref, order_status,
+        subtotal_xof, delivery_fee_xof, total_xof, items_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    insOrder.run(
+      'SDJ-2026-1001',
+      'Moussa Diop',
+      '+221 77 412 88 90',
+      'moussa.diop@example.sn',
+      2,
+      'Dakar Nord & Almadies',
+      'Route des Almadies, immeuble Teranga, 2e étage',
+      'Dakar',
+      'Appeler 15 min avant livraison svp.',
+      'wave',
+      'paid',
+      'WV-883421',
+      'confirmed',
+      34400,
+      2000,
+      36400,
+      JSON.stringify([
+        { product_id: 1, name: 'Chargeur Rapide GaN 65W + Câble USB-C', price_xof: 14500, qty: 1, image_url: '/images/prod-charger-gan.png' },
+        { product_id: 10, name: 'Enceinte Bluetooth Étanche Nomad Bass', price_xof: 17500, qty: 1, image_url: '/images/prod-speaker.png' },
+      ])
+    );
+    insOrder.run(
+      'SDJ-2026-1002',
+      'Fatou Ndiaye',
+      '+221 76 530 14 22',
+      '',
+      1,
+      'Dakar Centre',
+      'Point E, Rue de Kaolack près de la pharmacie',
+      'Dakar',
+      'Disponible après 14h.',
+      'cod',
+      'pending',
+      '',
+      'pending',
+      13900,
+      1500,
+      15400,
+      JSON.stringify([
+        { product_id: 8, name: 'Mini Blender Portable Rechargeable USB-C', price_xof: 13900, qty: 1, image_url: '/images/prod-blender.png' },
+      ])
+    );
+  }
+}
+
+module.exports = {
+  initDatabase,
+  slugify,
+  DB_PATH,
+};
