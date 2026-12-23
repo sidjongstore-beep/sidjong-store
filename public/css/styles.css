@@ -355,3 +355,71 @@ h1,h2{font-family:var(--wide);letter-spacing:-.01em;line-height:1.05}
 
 .panel.summary-card{padding:20px}
 .cart-head+.cart-row{border-top:0}
+
+/* ── Dashboard theme: the admin panel's sage background, pale rounded
+   cards, deep teal blocks and lime accent, applied to the shop ── */
+:root{--ink:#16201f;--ink-2:#4d5a58;--ink-3:#66726f;--bg:#e5e8e5;--paper:#dce8e5;--tile:#eef1ee;--cream:#f6f8f6;--amber:#e4ee6b;--line:#dbe1de;--line-2:#c3ccc9;--dark:#12393a;--card:#f6f8f6;--radius:18px}
+body{background:var(--bg) linear-gradient(160deg,#e5e8e5 55%,#e6ecd6) fixed}
+.btn-primary:hover:not(:disabled),.btn-navy:hover{background:#0a2526}
+.btn,.btn-card-buy,.filter-pill,.header-search input{border-radius:999px}
+.btn-outline,.btn-whatsapp,.btn-card-buy{border-color:var(--dark)}
+.btn-outline:hover,.btn-whatsapp:hover,.btn-card-buy:hover:not(:disabled){background:var(--dark);color:#fff}
+.btn-square{border-radius:999px;text-transform:none;font-stretch:100%;font-size:.95rem;letter-spacing:0}
+.display,.page-title{font-weight:600;text-transform:none;font-size:clamp(1.7rem,3.5vw,2.6rem);margin:28px 0 20px}
+.hero-copy h1,.banner h2{font-weight:600;text-transform:none}
+
+.promo-bar{border:0}
+.site-header{background:var(--card);box-shadow:none;border-bottom:1px solid var(--line)}
+.header-search input{background:#fff}
+.cat-tab:hover,.cat-tab.active,.hero-dots button.active{border-color:var(--dark)}
+.header-nav-links .cat-tab,.header-cats .cat-tab{border:0;border-radius:999px;padding:5px 12px}
+.header-nav-links .cat-tab.active,.header-cats .cat-tab.active{background:var(--dark);color:#fff}
+.header-cats{padding:6px 0;gap:6px}
+.hero-dots button.active::after{background:var(--dark)}
+.icon-btn:hover{background:#dce1de}
+
+.hero,.banner,.shortcuts,.promo-card,.cat-card,.product-card,.panel,.card-panel,.gallery-main,.contact-card-wa{border-radius:var(--radius)}
+.shortcuts,.promo-card,.cat-card,.product-card,.panel,.card-panel{background:var(--card);border:0}
+.hero{background:var(--paper)}
+.banner{background:var(--dark);color:#fff}
+.banner p,.banner .kicker{color:#c6dad4}
+.banner .btn-outline{border-color:#fff;color:#fff}
+.banner .btn-outline:hover{background:var(--amber);border-color:var(--amber);color:var(--ink)}
+.banner .btn-primary{background:var(--amber);color:var(--ink)}
+.banner>img{mix-blend-mode:normal;filter:none;border-radius:14px}
+.promo-card:last-child:nth-child(2){background:#c6dad4}
+.shortcut-img{background:#fff}
+.product-card{padding:12px}
+.product-media{border-radius:12px}
+.gallery-thumb.active{border-color:var(--dark)}
+.badge{border-radius:999px;border:0}
+.badge-low{background:#fbedc8}.badge-out{background:#fbe5e3}.badge-ok{background:#dcefe3}
+.cart-badge{background:var(--dark);color:#fff}
+
+/* Filters, lists and forms sit on cards, fields are boxed like the panel's */
+.shop-sidebar,.info-columns>div{background:var(--card);border-radius:var(--radius);padding:16px 20px;align-self:start}
+.filter-group:first-child{border-top:0;padding-top:0}
+.sidebar-cat-btn.active{text-decoration:none;color:var(--dark)}
+.shop-toolbar select{border-color:var(--line)}
+.field input,.field textarea,.field select,.price-inputs input{border:1px solid var(--line);border-radius:8px;background:#fff;padding:10px 12px}
+.field input:focus,.field textarea:focus,.field select:focus,.price-inputs input:focus{border-color:var(--dark);box-shadow:none;outline:1px solid var(--dark)}
+.field label{color:var(--ink-2)}
+.checkout-page{background:none}
+.checkout-grid{gap:16px}
+.co-section,.co-bag{background:var(--card);border-radius:var(--radius);padding:20px}
+.co-section{margin-bottom:14px}
+.co-section h2,.co-bag h2{font-size:1.1rem;font-weight:700}
+.co-item img{border-radius:12px}
+.pay-instructions{background:var(--paper)}
+.summary-total span:last-child{font-weight:400;font-size:1.9rem}
+
+.site-footer{background:var(--dark);color:#c6dad4;margin-top:16px}
+.footer-col h4,.footer-pay-chips{color:#fff}
+.footer-col a:hover{color:var(--amber)}
+.footer-bottom{border-color:rgba(255,255,255,.16);color:#a3c4bc}
+.footer-logo{background:#fff;border-radius:14px;padding:8px}
+.fab-whatsapp{border:2px solid var(--amber)}
+.mobile-bottom-nav{background:var(--card)}
+.toast{border-left:4px solid var(--amber)}
+.drawer-header,.cart-drawer{background:var(--card)}
+@media (max-width:720px){.co-section,.co-bag{padding:16px}}

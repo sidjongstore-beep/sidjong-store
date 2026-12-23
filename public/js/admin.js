@@ -167,6 +167,13 @@
     else if (tab === 'settings') await renderSettings();
   }
 
+  // Headline numbers, as on the dashboard, above each list page
+  function statRow(items) {
+    return `<div class="stats-grid">${items
+      .map(([label, value]) => `<div class="kpi"><div class="kpi-label">${label}</div><div class="kpi-value">${value}</div></div>`)
+      .join('')}</div>`;
+  }
+
   // ─── 1. Dashboard ────────────────────────────────────────────
   async function renderDashboard() {
     const content = document.getElementById('admin-content');
@@ -299,10 +306,16 @@
 
     const content = document.getElementById('admin-content');
     content.innerHTML = `
+      ${statRow([
+        ['Productos', state.products.length],
+        ['Visibles', state.products.filter((p) => p.is_active).length],
+        ['Stock bajo', state.products.filter((p) => p.stock > 0 && p.stock <= 10).length],
+        ['Agotados', state.products.filter((p) => p.stock <= 0).length],
+      ])}
       <div class="panel">
         <div class="panel-head">
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-            <input id="prod-search-input" value="${esc(state.productSearch)}" placeholder="Buscar por nombre, SKU o categoría…" style="padding:9px 12px;border-radius:10px;border:1.5px solid var(--border);min-width:250px;" />
+            <input id="prod-search-input" value="${esc(state.productSearch)}" placeholder="Buscar por nombre, SKU o categoría…" class="toolbar-input" />
             <span class="pill pill-navy">${filtered.length} producto(s)</span>
           </div>
           <button type="button" class="btn btn-primary" id="new-product-btn">+ Añadir producto</button>
@@ -589,6 +602,10 @@
 
     const content = document.getElementById('admin-content');
     content.innerHTML = `
+      ${statRow([
+        ['Categorías', state.categories.filter((c) => !c.parent_id).length],
+        ['Subcategorías', state.categories.filter((c) => c.parent_id).length + state.categories.reduce((n, c) => n + (c.subcategories || []).length, 0)],
+      ])}
       <div class="panel">
         <div class="panel-head">
           <div>
@@ -745,10 +762,16 @@
 
     const content = document.getElementById('admin-content');
     content.innerHTML = `
+      ${statRow([
+        [state.orderFilter ? 'Pedidos (filtro)' : 'Pedidos', state.orders.length],
+        ['Pendientes', state.orders.filter((o) => o.order_status === 'pending').length],
+        ['Entregados', state.orders.filter((o) => o.order_status === 'delivered').length],
+        ['Pagados', state.orders.filter((o) => o.payment_status === 'paid').length],
+      ])}
       <div class="panel">
         <div class="panel-head">
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <select id="order-status-filter" style="padding:9px 12px;border-radius:10px;border:1.5px solid var(--border);font-weight:600;">
+            <select id="order-status-filter" class="toolbar-input">
               <option value="">Todos los estados</option>
               ${Object.entries(ORDER_STATUS_LABELS).map(([k, [lbl]]) => `<option value="${k}" ${state.orderFilter === k ? 'selected' : ''}>${lbl}</option>`).join('')}
             </select>
@@ -859,6 +882,10 @@
     state.zones = data.zones || [];
     const content = document.getElementById('admin-content');
     content.innerHTML = `
+      ${statRow([
+        ['Zonas', state.zones.length],
+        ['Envío desde', state.zones.length ? esc(fcfa(Math.min(...state.zones.map((z) => z.fee_xof)))) : '—'],
+      ])}
       <div class="panel">
         <div class="panel-head">
           <h3>Zonas y tarifas de envío en Senegal (FCFA)</h3>
@@ -953,6 +980,10 @@
     state.messages = data.messages || [];
     const content = document.getElementById('admin-content');
     content.innerHTML = `
+      ${statRow([
+        ['Mensajes', state.messages.length],
+        ['Sin leer', state.messages.filter((m) => m.status === 'new').length],
+      ])}
       <div class="panel">
         <div class="panel-head"><h3>Mensajes recibidos (${state.messages.length})</h3></div>
         <div class="table-wrap">
