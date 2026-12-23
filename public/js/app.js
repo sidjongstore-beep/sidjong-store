@@ -295,6 +295,14 @@
     strip.innerHTML = items.join('');
     bindNavLinks(strip);
 
+    const cats = document.getElementById('header-cats');
+    if (cats) {
+      cats.innerHTML = parents
+        .map((c) => link(`/shop?category=${encodeURIComponent(c.slug)}`, loc(c, 'name'), activeCat === c.slug))
+        .join('');
+      bindNavLinks(cats);
+    }
+
     document.querySelectorAll('.mobile-nav-item[data-nav]').forEach((el) => {
       const target = el.dataset.nav;
       const isActive =

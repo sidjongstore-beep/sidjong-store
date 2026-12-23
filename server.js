@@ -101,6 +101,20 @@ async function readJson(req) {
   }
 }
 
+// Login throttle: 5 failures from one address locks it for 15 minutes (kept in memory)
+const LOGIN_MAX_FAILS = 5;
+const LOGIN_LOCK_MS = 15 * 60 * 1000;
+const loginFails = new Map();
+
+function clientAddress(req) {
+  // X-Forwarded-For can be forged, so it is read only behind a proxy you control
+  if (process.env.TRUST_PROXY === '1') {
+    const forwarded = String(req.headers['x-forwarded-for'] || '').split(',').pop().trim();
+    if (forwarded) return forwarded;
+  }
+  return req.socket.remoteAddress || 'unknown';
+}
+
 function getAuthUser(req) {
   const token = getSessionTokenFromRequest(req);
   if (!token) return null;
@@ -238,9 +252,9 @@ function generateOrderNumber() {
   return `SDJ-${year}-${count}-${rand}`.slice(0, 22);
 }
 
-function serveFileSafe(res, baseDir, relPath) {
+function serveFileSafe(res, baseDir, relPath, accept = '') {
   const normalized = path.normalize(relPath).replace(/^(\.\.(\/|\\|$))+/, '');
-  const fullPath = path.join(baseDir, normalized);
+  let fullPath = path.join(baseDir, normalized);
   if (!fullPath.startsWith(path.resolve(baseDir) + path.sep) && fullPath !== path.resolve(baseDir)) {
     res.writeHead(403);
     res.end('Forbidden');
@@ -249,6 +263,8 @@ function serveFileSafe(res, baseDir, relPath) {
   if (!fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
     return false;
   }
+  const varies = fs.existsSync(`${fullPath}.webp`);
+  if (varies && accept.includes('image/webp')) fullPath = `${fullPath}.webp`;
   const ext = path.extname(fullPath).toLowerCase();
   const contentType = MIME_TYPES[ext] || 'application/octet-stream';
   const stat = fs.statSync(fullPath);
@@ -258,6 +274,7 @@ function serveFileSafe(res, baseDir, relPath) {
     'Content-Length': stat.size,
     'X-Content-Type-Options': 'nosniff',
     'Cache-Control': cacheControl,
+    ...(varies ? { Vary: 'Accept' } : {}),
   });
   fs.createReadStream(fullPath).pipe(res);
   return true;
@@ -530,10 +547,21 @@ const server = http.createServer(async (req, res) => {
       const body = await readJson(req);
       const username = String(body.username || '').trim();
       const password = String(body.password || '');
+      const address = clientAddress(req);
+      let attempts = loginFails.get(address);
+      if (attempts && attempts.until < Date.now()) {
+        loginFails.delete(address);
+        attempts = undefined;
+      }
+      if (attempts && attempts.count >= LOGIN_MAX_FAILS) {
+        return sendError(res, 429, 'Too many attempts. Try again in 15 minutes.');
+      }
       const user = db.prepare('SELECT * FROM users WHERE username = ?').get(username);
       if (!user || !verifyPassword(password, user.password_hash)) {
+        loginFails.set(address, { count: (attempts?.count || 0) + 1, until: Date.now() + LOGIN_LOCK_MS });
         return sendError(res, 401, 'Invalid credentials');
       }
+      loginFails.delete(address);
       const token = generateSessionToken();
       const expiresAt = Date.now() + SESSION_TTL_MS;
       db.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)').run(token, user.id, expiresAt);
@@ -900,10 +928,31 @@ const server = http.createServer(async (req, res) => {
       const nextPayStatus = body.payment_status && VALID_PAYMENT_STATUSES.has(body.payment_status) ? body.payment_status : existing.payment_status;
       const nextRef = body.payment_ref !== undefined ? String(body.payment_ref).trim() : existing.payment_ref;
 
-      db.prepare(`
-        UPDATE orders SET order_status = ?, payment_status = ?, payment_ref = ?, updated_at = datetime('now')
-        WHERE id = ?
-      `).run(nextStatus, nextPayStatus, nextRef, id);
+      // Cancelling returns the items to stock; reopening a cancelled order takes them again
+      const wasCancelled = existing.order_status === 'cancelled';
+      const isCancelled = nextStatus === 'cancelled';
+      try {
+        db.exec('BEGIN IMMEDIATE;');
+        if (wasCancelled !== isCancelled) {
+          for (const item of safeJsonParse(existing.items_json, [])) {
+            const prod = db.prepare('SELECT name, stock FROM products WHERE id = ?').get(item.product_id);
+            if (!prod) continue; // product deleted since the order
+            if (!isCancelled && prod.stock < item.qty) {
+              throw new Error(`Stock insuficiente para reactivar el pedido: "${prod.name}" (quedan ${prod.stock}).`);
+            }
+            db.prepare("UPDATE products SET stock = stock + ?, updated_at = datetime('now') WHERE id = ?")
+              .run(isCancelled ? item.qty : -item.qty, item.product_id);
+          }
+        }
+        db.prepare(`
+          UPDATE orders SET order_status = ?, payment_status = ?, payment_ref = ?, updated_at = datetime('now')
+          WHERE id = ?
+        `).run(nextStatus, nextPayStatus, nextRef, id);
+        db.exec('COMMIT;');
+      } catch (err) {
+        db.exec('ROLLBACK;');
+        return sendError(res, 400, err.message);
+      }
 
       const updated = db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
       return sendJson(res, 200, { order: formatOrder(updated) });
@@ -1038,7 +1087,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // Try exact static asset in public/
-    if (pathname !== '/' && serveFileSafe(res, PUBLIC_DIR, pathname.slice(1))) {
+    if (pathname !== '/' && serveFileSafe(res, PUBLIC_DIR, pathname.slice(1), req.headers.accept)) {
       return;
     }
 

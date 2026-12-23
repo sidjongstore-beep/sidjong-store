@@ -82,9 +82,35 @@
     switchTab(state.tab);
   }
 
+  // Phone photos are several MB; scale them down before uploading
+  async function shrinkImage(file) {
+    if (file.type === 'image/gif') return file;
+    try {
+      const bitmap = await createImageBitmap(file);
+      const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      const ctx = canvas.getContext('2d');
+      const toBlob = (type) => new Promise((resolve) => canvas.toBlob(resolve, type, 0.82));
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      let blob = await toBlob('image/webp');
+      if (!blob || blob.type !== 'image/webp') {
+        // No WebP encoder: use JPEG, on white so transparency does not turn black
+        ctx.globalCompositeOperation = 'destination-over';
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        blob = await toBlob('image/jpeg');
+      }
+      return blob && blob.size < file.size ? blob : file;
+    } catch {
+      return file;
+    }
+  }
+
   async function uploadImageFile(file) {
     const fd = new FormData();
-    fd.append('file', file);
+    fd.append('file', await shrinkImage(file), file.name);
     const data = await api('/api/admin/upload', { method: 'POST', body: fd });
     return data.url;
   }
@@ -343,14 +369,15 @@
       `
       <form id="product-form">
         <div class="field full">
-          <label>Foto principal (subir desde tu móvil o PC)</label>
+          <label>Fotos del producto (puedes elegir varias)</label>
           <div class="upload-box">
             <img id="pf-preview" class="upload-preview" src="${esc(prod?.image_url || '/images/cat-mobile.png')}" />
             <div style="flex:1;display:grid;gap:8px;">
-              <input type="file" id="pf-file" accept="image/*" />
+              <input type="file" id="pf-file" accept="image/*" multiple />
               <input id="pf-image-url" value="${esc(prod?.image_url || '')}" placeholder="O pega una ruta /images/... o /uploads/..." />
             </div>
           </div>
+          <div class="gallery-list" id="pf-gallery"></div>
         </div>
 
         <div class="form-grid">
@@ -423,22 +450,68 @@
 
     const preview = document.getElementById('pf-preview');
     const urlInput = document.getElementById('pf-image-url');
+    // gallery[0] is the main photo
+    if (prod?.image_url) {
+      const at = gallery.indexOf(prod.image_url);
+      if (at > -1) gallery.splice(at, 1);
+      gallery.unshift(prod.image_url);
+    }
+
+    function drawGallery() {
+      urlInput.value = gallery[0] || '';
+      preview.src = gallery[0] || '/images/cat-mobile.png';
+      const box = document.getElementById('pf-gallery');
+      box.innerHTML = gallery
+        .map(
+          (url, i) => `<figure>
+            <img src="${esc(url)}" alt="" />
+            ${i === 0
+              ? '<span class="pill pill-amber">Principal</span>'
+              : `<button type="button" class="btn btn-outline btn-sm" data-main="${i}">Principal</button>`}
+            <button type="button" class="btn btn-danger btn-sm" data-remove="${i}">Quitar</button>
+          </figure>`
+        )
+        .join('');
+      box.querySelectorAll('[data-main]').forEach((b) =>
+        b.addEventListener('click', () => {
+          gallery.unshift(...gallery.splice(Number(b.dataset.main), 1));
+          drawGallery();
+        })
+      );
+      box.querySelectorAll('[data-remove]').forEach((b) =>
+        b.addEventListener('click', () => {
+          gallery.splice(Number(b.dataset.remove), 1);
+          drawGallery();
+        })
+      );
+    }
+    drawGallery();
+
     document.getElementById('pf-file').addEventListener('change', async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
+      const files = [...(e.target.files || [])];
+      if (!files.length) return;
+      const submit = document.querySelector('#product-form button[type=submit]');
+      submit.disabled = true;
       try {
-        toast('Subiendo imagen…');
-        const uploadedUrl = await uploadImageFile(file);
-        urlInput.value = uploadedUrl;
-        preview.src = uploadedUrl;
-        if (!gallery.includes(uploadedUrl)) gallery.unshift(uploadedUrl);
-        toast('Imagen subida correctamente');
+        toast('Subiendo…');
+        for (const file of files) {
+          gallery.push(await uploadImageFile(file));
+          drawGallery();
+        }
+        toast('Fotos subidas correctamente');
       } catch (err) {
         toast(err.message, true);
       }
+      submit.disabled = false;
+      e.target.value = '';
     });
-    urlInput.addEventListener('input', () => {
-      if (urlInput.value.trim()) preview.src = urlInput.value.trim();
+    urlInput.addEventListener('change', () => {
+      const url = urlInput.value.trim();
+      if (!url) return;
+      const at = gallery.indexOf(url);
+      if (at > -1) gallery.splice(at, 1);
+      gallery.unshift(url);
+      drawGallery();
     });
     document.getElementById('pf-cancel').addEventListener('click', closeModal);
 
@@ -450,7 +523,7 @@
         .map((s) => s.trim())
         .filter(Boolean);
       const imageUrl = urlInput.value.trim();
-      const finalGallery = imageUrl ? [imageUrl, ...gallery.filter((x) => x !== imageUrl)] : gallery;
+      const finalGallery = imageUrl ? [imageUrl, ...gallery.filter((x) => x !== imageUrl)] : [];
 
       const payload = {
         name: document.getElementById('pf-name').value.trim(),
@@ -977,7 +1050,9 @@
         });
         showShell(data.user);
       } catch (err) {
-        errEl.textContent = 'Usuario o contraseña incorrectos.';
+        errEl.textContent = /Too many/.test(err.message)
+          ? 'Demasiados intentos. Espera 15 minutos.'
+          : 'Usuario o contraseña incorrectos.';
         errEl.classList.remove('hide');
       }
     });
