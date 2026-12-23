@@ -5,9 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SIDJONG — Panel de Administración</title>
   <link rel="icon" type="image/png" href="/assets/mark.png" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/css/admin.css" />
 </head>
 <body>
@@ -15,7 +12,7 @@
   <div class="login-screen" id="login-screen">
     <form class="login-card" id="login-form">
       <div class="login-logo-box">
-        <img src="/assets/logo-white.png" alt="SIDJONG" />
+        <img src="/assets/mark.png" alt="SIDJONG" />
       </div>
       <h1>Panel de Administración</h1>
       <p>Acceso privado para gestionar productos, categorías, pedidos y ajustes de SIDJONG.</p>
@@ -39,30 +36,30 @@
   <div class="admin-shell hide" id="admin-shell">
     <aside class="sidebar" id="admin-sidebar">
       <div class="sidebar-brand">
-        <img src="/assets/word-white.png" alt="SIDJONG" />
+        <img src="/assets/mark.png" alt="" /><span>SIDJONG</span>
       </div>
       <nav class="sidebar-nav">
-        <button type="button" class="nav-item active" data-tab="dashboard">📊 Resumen</button>
-        <button type="button" class="nav-item" data-tab="products">📦 Productos</button>
-        <button type="button" class="nav-item" data-tab="categories">🗂️ Categorías</button>
-        <button type="button" class="nav-item" data-tab="orders">🧾 Pedidos</button>
-        <button type="button" class="nav-item" data-tab="zones">🚚 Zonas de envío</button>
-        <button type="button" class="nav-item" data-tab="messages">💬 Mensajes</button>
-        <button type="button" class="nav-item" data-tab="settings">⚙️ Ajustes y seguridad</button>
+        <button type="button" class="nav-item active" data-tab="dashboard"><span data-icon="barChart"></span>Resumen</button>
+        <button type="button" class="nav-item" data-tab="products"><span data-icon="box"></span>Productos</button>
+        <button type="button" class="nav-item" data-tab="categories"><span data-icon="layers"></span>Categorías</button>
+        <button type="button" class="nav-item" data-tab="orders"><span data-icon="receipt"></span>Pedidos</button>
+        <button type="button" class="nav-item" data-tab="zones"><span data-icon="truck"></span>Zonas de envío</button>
+        <button type="button" class="nav-item" data-tab="messages"><span data-icon="messageCircle"></span>Mensajes</button>
+        <button type="button" class="nav-item" data-tab="settings"><span data-icon="settings"></span>Ajustes y seguridad</button>
       </nav>
       <div class="sidebar-footer">
-        <a href="/" target="_blank" class="nav-item">🛍️ Ver tienda online</a>
-        <button type="button" class="nav-item" id="logout-btn" style="color:#fca5a5;">🚪 Cerrar sesión</button>
+        <a href="/" target="_blank" class="nav-item"><span data-icon="externalLink"></span>Ver tienda online</a>
+        <button type="button" class="nav-item" id="logout-btn"><span data-icon="logOut"></span>Cerrar sesión</button>
       </div>
     </aside>
 
     <div class="main-area">
       <header class="topbar">
         <div style="display:flex;align-items:center;gap:12px;">
-          <button type="button" class="mobile-menu-btn" id="mobile-menu-btn">☰</button>
+          <button type="button" class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Menú"><span data-icon="menu"></span></button>
           <h2 id="topbar-title">Resumen de la tienda</h2>
         </div>
-        <div style="display:flex;align-items:center;gap:10px;">
+        <div class="topbar-actions" style="display:flex;align-items:center;gap:10px;">
           <span class="pill pill-navy" id="admin-user-pill">admin</span>
           <a href="/" target="_blank" class="btn btn-outline btn-sm">Abrir tienda ↗</a>
         </div>
@@ -84,6 +81,7 @@
 
   <div id="toast-box" class="toast-box hide"></div>
 
+  <script src="/js/icons.js"></script>
   <script src="/js/admin.js"></script>
 </body>
 </html>

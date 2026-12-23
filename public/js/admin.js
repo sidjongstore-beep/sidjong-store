@@ -33,7 +33,7 @@
   function toast(msg, isError = false) {
     const el = document.getElementById('toast-box');
     el.textContent = msg;
-    el.style.borderLeftColor = isError ? '#dc2626' : '#ff6a00';
+    el.style.borderLeftColor = isError ? '#dc2626' : '#f7a400';
     el.classList.remove('hide');
     clearTimeout(toast._t);
     toast._t = setTimeout(() => el.classList.add('hide'), 3000);
@@ -69,6 +69,10 @@
     document.getElementById('login-screen').classList.remove('hide');
     document.getElementById('admin-shell').classList.add('hide');
   }
+
+  document.querySelectorAll('[data-icon]').forEach((el) => {
+    el.outerHTML = window.icon(el.dataset.icon, 18, 1.8);
+  });
 
   function showShell(user) {
     state.user = user;
@@ -140,28 +144,29 @@
     const data = await api('/api/admin/dashboard');
     const s = data.stats;
 
+    const stat = (label, icon, value, sub) => `
+        <div class="stat-card">
+          <div class="stat-label">${label}<span>${window.icon(icon, 18, 1.8)}</span></div>
+          <div class="stat-value">${value}</div>
+          <div class="stat-sub">${sub}</div>
+        </div>`;
+
     content.innerHTML = `
+      <div class="welcome">
+        <div>
+          <h3>Hola, ${esc(state.user?.username || 'admin')}</h3>
+          <p>${s.pending_orders} pedido(s) pendientes · ${s.unread_messages} mensaje(s) nuevos</p>
+        </div>
+        <div class="welcome-actions">
+          <button type="button" class="btn btn-primary" id="dash-add-prod">+ Nuevo producto</button>
+        </div>
+      </div>
+
       <div class="stats-grid">
-        <div class="stat-card">
-          <div class="stat-label">Ventas acumuladas</div>
-          <div class="stat-value">${esc(fcfa(s.revenue_xof))}</div>
-          <div class="stat-sub">${s.total_orders} pedido(s) totales</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Pedidos pendientes</div>
-          <div class="stat-value">${s.pending_orders}</div>
-          <div class="stat-sub">${s.unread_messages} mensaje(s) nuevos</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Productos activos</div>
-          <div class="stat-value">${s.active_products}</div>
-          <div class="stat-sub">${s.total_products} en catálogo · ${s.low_stock_products} stock bajo</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Categorías</div>
-          <div class="stat-value">${s.total_categories}</div>
-          <div class="stat-sub">${s.total_subcategories} subcategoría(s)</div>
-        </div>
+        ${stat('Ventas acumuladas', 'banknote', esc(fcfa(s.revenue_xof)), `${s.total_orders} pedido(s) totales`)}
+        ${stat('Pedidos pendientes', 'receipt', s.pending_orders, 'Por confirmar')}
+        ${stat('Productos activos', 'box', s.active_products, `${s.total_products} en catálogo · ${s.low_stock_products} stock bajo`)}
+        ${stat('Categorías', 'layers', s.total_categories, `${s.total_subcategories} subcategoría(s)`)}
       </div>
 
       <div class="panel">
@@ -198,7 +203,7 @@
       <div class="panel">
         <div class="panel-head">
           <h3>Productos con stock bajo (≤ 10 unidades)</h3>
-          <button type="button" class="btn btn-primary btn-sm" id="dash-add-prod">+ Nuevo producto</button>
+          
         </div>
         <div class="table-wrap">
           <table>
@@ -271,9 +276,9 @@
                       <strong>${esc(p.name)}</strong>
                       <div style="font-size:0.78rem;color:var(--muted);">
                         ${p.sku ? `SKU: ${esc(p.sku)} · ` : ''}
-                        ${p.is_featured ? '⭐ Destacado ' : ''}
-                        ${p.is_new ? '🆕 Nuevo ' : ''}
-                        ${p.is_offer ? '🔥 Oferta' : ''}
+                        ${p.is_featured ? 'Destacado ' : ''}
+                        ${p.is_new ? 'Nuevo ' : ''}
+                        ${p.is_offer ? 'Oferta' : ''}
                       </div>
                     </td>
                     <td>${esc(p.category_name || '—')}</td>
@@ -523,7 +528,7 @@
                     </tr>
                     ${subs
                       .map(
-                        (s) => `<tr style="background:#fafcff;">
+                        (s) => `<tr style="background:#fafafa;">
                           <td></td>
                           <td style="padding-left:24px;">↳ ${esc(s.name)} <small style="color:var(--muted);">(${esc(s.name_es || '')})</small></td>
                           <td><span class="pill pill-blue">Subcategoría</span></td>
