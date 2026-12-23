@@ -59,6 +59,10 @@ h1,h2{font-family:var(--wide);letter-spacing:-.01em;line-height:1.05}
 .header-nav-links{display:flex;gap:24px}
 .cat-tab{display:inline-flex;align-items:center;gap:7px;font-size:.9rem;font-weight:700;padding:6px 0;border-bottom:2px solid transparent;white-space:nowrap}
 .cat-tab:hover,.cat-tab.active{border-color:var(--amber)}
+.header-cats{display:flex;gap:26px;overflow-x:auto;scrollbar-width:none;border-top:1px solid var(--line)}
+.header-cats .cat-tab{font-size:.82rem;color:var(--ink-2);flex:none;padding:8px 0 6px}
+.header-cats .cat-tab.active,.header-cats .cat-tab:hover{color:var(--ink)}
+.header-cats:empty{display:none}
 .header-search{position:relative;width:240px}
 .header-search.desktop-search{margin-left:auto}
 .header-search input{width:100%;height:38px;border:1px solid transparent;border-radius:6px;background:var(--tile);padding:0 12px 0 36px;outline:0;font-size:.88rem}

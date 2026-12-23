@@ -117,6 +117,12 @@ tr:last-child td { border-bottom: 0; }
 .upload-box > div { min-width: 0; }
 .upload-preview { width: 72px; height: 72px; border-radius: 6px; object-fit: cover; background: #fff; flex-shrink: 0; }
 
+/* Product gallery */
+.gallery-list { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+.gallery-list figure { margin: 0; width: 96px; display: grid; gap: 4px; justify-items: stretch; text-align: center; }
+.gallery-list img { width: 96px; height: 96px; object-fit: cover; border-radius: 6px; background: var(--bg); }
+.gallery-list .pill { justify-content: center; min-height: 32px; }
+
 /* Modal and toast */
 .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 100; display: flex; align-items: flex-start; justify-content: center; padding: 30px 16px; overflow-y: auto; }
 .modal { background: #fff; border-radius: var(--radius); width: min(740px, 100%); padding: 24px; box-shadow: 0 24px 60px rgba(0,0,0,.25); }

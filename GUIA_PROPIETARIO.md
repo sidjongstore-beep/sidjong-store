@@ -27,7 +27,7 @@ npm start
 
 ### 📦 Añadir o editar productos (`Productos`)
 1. Pulsa **+ Añadir producto**.
-2. Sube la foto desde tu teléfono u ordenador (formatos JPG, PNG, WEBP o GIF, máx. 5 MB). Las imágenes se guardan automáticamente en la carpeta `uploads/`.
+2. Sube una o varias fotos desde tu teléfono u ordenador (JPG, PNG, WEBP o GIF, máx. 5 MB cada una). Las fotos grandes se reducen solas. Con **Principal** eliges la portada y con **Quitar** la retiras de la galería. Se guardan en `uploads/`.
 3. Escribe el nombre en **Francés** (idioma principal para clientes en Senegal) y opcionalmente en **Español**.
 4. Elige **Categoría** y **Subcategoría**.
 5. Fija el **Precio de venta (FCFA)** y, si está en oferta, el **Precio anterior tachado** para mostrar automáticamente el porcentaje de descuento (`-22%`).
@@ -37,7 +37,7 @@ npm start
 
 ### 🗂️ Crear, editar, ocultar o reordenar categorías (`Categorías`)
 1. Pulsa **+ Añadir categoría**.
-2. Si dejas vacío **Categoría padre**, se crea una categoría principal (aparece en la barra superior y en la portada). Si eliges una categoría padre, se crea una subcategoría.
+2. Si dejas vacío **Categoría padre**, se crea una categoría principal (aparece en la fila de categorías bajo el menú superior y en la portada). Si eliges una categoría padre, se crea una subcategoría.
 3. Usa **Orden de aparición** (`1`, `2`, `3`…) para controlar en qué orden salen en la web.
 4. Todo cambio se refleja inmediatamente en la navegación y filtros sin rediseñar nada.
 
@@ -47,6 +47,7 @@ npm start
   - **Estado del pedido:** Pendiente → Confirmado → En preparación → Enviado → Entregado / Cancelado.
   - **Estado del pago:** Pendiente / Pagado / Fallido / Reembolsado.
   - **Referencia Wave / Orange Money.**
+- Al **cancelar** un pedido, sus artículos vuelven al stock. Si lo reactivas, se descuentan de nuevo (solo si hay unidades suficientes).
 - Usa el botón verde **WhatsApp al cliente** para abrir un chat directo con el mensaje ya preparado.
 
 ### 🚚 Configurar zonas y tarifas de envío (`Zonas de envío`)
@@ -77,6 +78,7 @@ La tienda viene lista para vender desde el primer día con:
 2. Configura las variables de entorno:
    - `PORT=3000`
    - `SIDJONG_ADMIN_PASSWORD=tu-contraseña-muy-segura`
+   - `TRUST_PROXY=1` solo si la tienda está detrás de un proxy (Nginx o el del hosting), para que el bloqueo por intentos fallidos distinga a cada visitante.
 3. Asegura persistencia de las carpetas:
    - `data/` (base de datos SQLite `sidjong.db`)
    - `uploads/` (fotografías subidas desde el panel)
