@@ -284,14 +284,13 @@
     const activeFilter = params.get('filter') || '';
     const parents = state.categories.filter((c) => !c.parent_id);
 
+    const link = (href, label, active, extra = '') =>
+      `<a href="${href}" data-nav="${href}" class="cat-tab ${active ? 'active' : ''}">${extra}${esc(label)}</a>`;
     const items = [
-      `<a href="/shop" data-nav="/shop" class="cat-tab ${path === '/shop' && !activeCat && !activeFilter ? 'active' : ''}">${esc(t('nav_shop'))}</a>`,
-      ...parents.slice(0, 4).map(
-        (c) =>
-          `<a href="/shop?category=${encodeURIComponent(c.slug)}" data-nav="/shop?category=${encodeURIComponent(c.slug)}" class="cat-tab ${activeCat === c.slug ? 'active' : ''}">${esc(loc(c, 'name'))}</a>`
-      ),
-      `<a href="/shop?filter=offer" data-nav="/shop?filter=offer" class="cat-tab promo-tab ${activeFilter === 'offer' ? 'active' : ''}">${esc(t('nav_offers'))}</a>`,
-      `<a href="/contact" data-nav="/contact" class="cat-tab ${path === '/contact' ? 'active' : ''}">${esc(t('nav_contact'))}</a>`,
+      link('/shop', t('tab_all'), path === '/shop' && !activeCat && !activeFilter, ic('grid', 15, 2)),
+      link('/shop?filter=offer', t('nav_offers'), activeFilter === 'offer'),
+      link('/shop?filter=new', t('nav_new'), activeFilter === 'new'),
+      link('/contact', t('nav_contact'), path === '/contact'),
     ];
     strip.innerHTML = items.join('');
     bindNavLinks(strip);
@@ -343,36 +342,32 @@
     });
   }
 
-  // ─── Reusable Minimal Product Card ────────────────────────────
+  // ─── Product Card ─────────────────────────────────────────────
   function productCardHTML(p) {
     const disc = discountPercent(p.price_xof, p.compare_price_xof);
-    const badges = [];
-    if (disc > 0) badges.push(`<span class="badge badge-sale">-${disc}%</span>`);
-    else if (p.is_new) badges.push(`<span class="badge badge-new">${esc(t('badge_new'))}</span>`);
-    if (p.stock <= 0) badges.push(`<span class="badge badge-out">${esc(t('badge_out'))}</span>`);
-    else if (p.stock <= 5) badges.push(`<span class="badge badge-low">${esc(t('badge_low'))}</span>`);
+    const href = `/product/${encodeURIComponent(p.slug)}`;
+    let badge = '';
+    if (p.stock <= 0) badge = `<span class="badge badge-out">${esc(t('badge_out'))}</span>`;
+    else if (disc > 0) badge = `<span class="badge badge-sale">-${disc}%</span>`;
+    else if (p.is_new) badge = `<span class="badge badge-new">${esc(t('badge_new'))}</span>`;
 
     return `
       <article class="product-card">
-        <div class="product-media">
-          <a href="/product/${encodeURIComponent(p.slug)}" data-nav="/product/${encodeURIComponent(p.slug)}" style="display:block;width:100%;height:100%;">
-            <div class="product-badges">${badges.join('')}</div>
-            <img src="${esc(safeImg(p.image_url))}" alt="${esc(loc(p, 'name'))}" loading="lazy" />
-          </a>
-          <button type="button" class="quick-add-fab" data-add-id="${p.id}" ${p.stock <= 0 ? 'disabled' : ''} aria-label="${esc(t('add_to_cart'))}">
-            ${ic('plus', 18, 2.2)}
-          </button>
-        </div>
+        <a href="${href}" data-nav="${href}" class="product-media">
+          <span class="product-badges">${badge}</span>
+          <img src="${esc(safeImg(p.image_url))}" alt="${esc(loc(p, 'name'))}" loading="lazy" />
+        </a>
         <div class="product-body">
           <div class="product-cat">${esc(loc(p, 'category_name') || 'SIDJONG')}</div>
-          <a href="/product/${encodeURIComponent(p.slug)}" data-nav="/product/${encodeURIComponent(p.slug)}" class="product-title">${esc(loc(p, 'name'))}</a>
+          <a href="${href}" data-nav="${href}" class="product-title">${esc(loc(p, 'name'))}</a>
+          ${p.stock > 0 && p.stock <= 5 ? `<div class="product-low">${esc(t('badge_low'))}</div>` : ''}
           <div class="product-footer-row">
             <div>
               <span class="product-price">${esc(formatFCFA(p.price_xof))}</span>
               ${p.compare_price_xof && p.compare_price_xof > p.price_xof ? `<span class="product-compare">${esc(formatFCFA(p.compare_price_xof))}</span>` : ''}
             </div>
-            <button type="button" class="btn-card-buy" data-add-id="${p.id}" ${p.stock <= 0 ? 'disabled' : ''}>
-              ${esc(p.stock <= 0 ? t('badge_out') : t('add_to_cart'))}
+            <button type="button" class="btn-card-buy" data-add-id="${p.id}" ${p.stock <= 0 ? 'disabled' : ''} aria-label="${esc(t('add_to_cart'))} — ${esc(loc(p, 'name'))}">
+              ${ic('plus', 16, 2.2)}
             </button>
           </div>
         </div>
@@ -391,136 +386,131 @@
   }
 
   // ─── VIEW: Home ───────────────────────────────────────────────
+  let heroTimer = null;
+
   async function renderHome() {
     const root = document.getElementById('app-root');
     const res = await fetch('/api/products');
     const data = await res.json();
     state.allProducts = data.products || [];
-    const prodMap = new Map(state.allProducts.map((p) => [p.id, p]));
-
+    const all = state.allProducts;
+    const prodMap = new Map(all.map((p) => [p.id, p]));
     const parents = state.categories.filter((c) => !c.parent_id);
-    const bento1 = state.allProducts.find((p) => p.slug.includes('chargeur')) || state.allProducts[0];
-    const bento2 = state.allProducts.find((p) => p.slug.includes('hub')) || state.allProducts[1];
-    const bento3 = state.allProducts.find((p) => p.slug.includes('enceinte')) || state.allProducts[2];
 
-    const tabProducts =
-      state.homeTab === 'new'
-        ? state.allProducts.filter((p) => p.is_new)
-        : state.homeTab === 'offer'
-        ? state.allProducts.filter((p) => p.is_offer || (p.compare_price_xof && p.compare_price_xof > p.price_xof))
-        : state.allProducts;
+    const isOffer = (p) => p.is_offer || (p.compare_price_xof && p.compare_price_xof > p.price_xof);
+    const featured = all.filter((p) => p.is_featured);
+    const fresh = all.filter((p) => p.is_new);
+    const offers = all.filter(isOffer);
+    const slides = (featured.length ? featured : all).slice(0, 3);
+    const catHref = (c) => `/shop?category=${encodeURIComponent(c.slug)}`;
+    const productHref = (p) => `/product/${encodeURIComponent(p.slug)}`;
+    const arrow = ic('arrowRight', 16, 1.8);
+
+    const row = (title, list, href) =>
+      list.length
+        ? `<section class="block">
+            <div class="block-head">
+              <h2>${esc(title)}</h2>
+              <a href="${href}" data-nav="${href}">${esc(t('see_more'))} ${arrow}</a>
+            </div>
+            <div class="product-row">${list.slice(0, 10).map(productCardHTML).join('')}</div>
+          </section>`
+        : '';
+
+    const promo = (title, sub, href, img) => `
+      <a href="${href}" data-nav="${href}" class="promo-card">
+        <div><h3>${esc(title)}</h3><p>${esc(sub)}</p><span class="promo-more">${esc(t('see_more'))} ${arrow}</span></div>
+        ${img ? `<img src="${esc(img)}" alt="" loading="lazy" />` : ''}
+      </a>`;
+
+    const shortcut = (href, img, title, sub) => `
+      <a href="${href}" data-nav="${href}" class="shortcut">
+        <span class="shortcut-img">${img}</span>
+        <span><strong>${esc(title)}</strong><small>${esc(sub)}</small></span>
+      </a>`;
+    const thumb = (src) => `<img src="${esc(safeImg(src))}" alt="" loading="lazy" />`;
+
+    const banner = (kicker, title, sub, href, cta, img) => `
+      <section class="block banner">
+        <div class="banner-copy">
+          <span class="kicker">${esc(kicker)}</span>
+          <h2>${esc(title)}</h2>
+          <p>${esc(sub)}</p>
+          <a href="${esc(href)}" ${href.startsWith('/') ? `data-nav="${esc(href)}"` : 'target="_blank" rel="noopener"'} class="btn btn-outline btn-sm">${esc(cta)}</a>
+        </div>
+        <img src="${img}" alt="" loading="lazy" />
+      </section>`;
+
+    const freeFrom = state.zones.map((z) => z.free_above_xof).filter(Boolean);
 
     root.innerHTML = `
-      <!-- Flagship Dark Editorial Hero -->
-      <section class="hero">
-        <div class="container">
-          <div class="hero-grid">
-            <div>
-              <div class="hero-eyebrow"><span class="hero-eyebrow-dot"></span>${esc(settingLoc('hero_badge'))}</div>
-              <h1 class="hero-title">${esc(settingLoc('hero_title'))}</h1>
-              <p class="hero-subtitle">${esc(settingLoc('hero_subtitle'))}</p>
-              <div class="hero-ctas">
-                <a href="/shop" data-nav="/shop" class="btn btn-primary btn-lg">
-                  ${esc(settingLoc('hero_cta'))} ${ic('arrowRight', 18, 2)}
-                </a>
-                <a href="/shop?filter=offer" data-nav="/shop?filter=offer" class="btn btn-outline btn-lg">
-                  ${esc(t('hero_cta_secondary'))}
-                </a>
+      <div class="container home">
+        <section class="block hero" aria-roledescription="carousel">
+          ${slides.map((p, i) => `
+            <div class="hero-slide ${i === 0 ? 'active' : ''}">
+              <div class="hero-copy">
+                <span class="kicker">${esc(settingLoc('hero_badge'))}</span>
+                <h1>${esc(i === 0 ? settingLoc('hero_title') : loc(p, 'name'))}</h1>
+                <p>${esc(i === 0 ? settingLoc('hero_subtitle') : loc(p, 'description'))}</p>
+                <a href="${i === 0 ? '/shop' : productHref(p)}" data-nav="${i === 0 ? '/shop' : productHref(p)}" class="btn btn-outline btn-sm">${esc(i === 0 ? settingLoc('hero_cta') : t('see_more'))}</a>
               </div>
-              <div class="hero-meta-bar">
-                <span class="hero-meta-item">${ic('truck', 15, 1.8)} Dakar 2h–4h</span>
-                <span class="hero-meta-item">${ic('smartphone', 15, 1.8)} Wave &amp; Orange Money</span>
-                <span class="hero-meta-item">${ic('banknote', 15, 1.8)} ${esc(t('pay_cod'))}</span>
-              </div>
-            </div>
-
-            <!-- Bento Product Stage -->
-            <div class="hero-bento">
-              ${bento1 ? `
-              <a href="/product/${encodeURIComponent(bento1.slug)}" data-nav="/product/${encodeURIComponent(bento1.slug)}" class="bento-tile bento-tile-main">
-                <img src="${esc(safeImg(bento1.image_url))}" alt="${esc(loc(bento1, 'name'))}" />
-                <div class="bento-tile-caption">
-                  <span class="bento-title">${esc(loc(bento1, 'name'))}</span>
-                  <span class="bento-price">${esc(formatFCFA(bento1.price_xof))}</span>
-                </div>
-              </a>` : ''}
-              ${bento2 ? `
-              <a href="/product/${encodeURIComponent(bento2.slug)}" data-nav="/product/${encodeURIComponent(bento2.slug)}" class="bento-tile">
-                <img src="${esc(safeImg(bento2.image_url))}" alt="${esc(loc(bento2, 'name'))}" />
-                <div class="bento-tile-caption">
-                  <span class="bento-title">${esc(loc(bento2, 'name'))}</span>
-                  <span class="bento-price">${esc(formatFCFA(bento2.price_xof))}</span>
-                </div>
-              </a>` : ''}
-              ${bento3 ? `
-              <a href="/product/${encodeURIComponent(bento3.slug)}" data-nav="/product/${encodeURIComponent(bento3.slug)}" class="bento-tile">
-                <img src="${esc(safeImg(bento3.image_url))}" alt="${esc(loc(bento3, 'name'))}" />
-                <div class="bento-tile-caption">
-                  <span class="bento-title">${esc(loc(bento3, 'name'))}</span>
-                  <span class="bento-price">${esc(formatFCFA(bento3.price_xof))}</span>
-                </div>
-              </a>` : ''}
-            </div>
+              <a href="${productHref(p)}" data-nav="${productHref(p)}" class="hero-visual">
+                <img src="${esc(safeImg(p.image_url))}" alt="${esc(loc(p, 'name'))}" />
+                ${discountPercent(p.price_xof, p.compare_price_xof) ? `<span class="hero-discount">-${discountPercent(p.price_xof, p.compare_price_xof)}%</span>` : ''}
+                <span class="hero-card">
+                  <small>${esc(loc(p, 'category_name'))}</small>
+                  <strong>${esc(loc(p, 'name'))}</strong>
+                  <b>${esc(formatFCFA(p.price_xof))}</b>
+                </span>
+              </a>
+            </div>`).join('')}
+          <div class="hero-dots">
+            ${slides.map((_, i) => `<button type="button" class="${i === 0 ? 'active' : ''}" data-slide="${i}" aria-label="${i + 1}"></button>`).join('')}
           </div>
-        </div>
-      </section>
+        </section>
 
-      <!-- Categories -->
-      <section class="section">
-        <div class="container">
-          <div class="section-head">
-            <div>
-              <span class="section-kicker">${esc(t('kicker_cats'))}</span>
-              <h2 class="section-title">${esc(t('title_cats'))}</h2>
-            </div>
-            <a href="/shop" data-nav="/shop" class="section-link">${esc(t('view_shop'))} ${ic('arrowRight', 16, 2)}</a>
+        <nav class="block shortcuts">
+          ${shortcut('/shop?filter=offer', ic('tag', 22, 1.6), t('nav_offers'), t('short_offers'))}
+          ${parents.slice(0, 3).map((c) => shortcut(catHref(c), thumb(c.image_url), loc(c, 'name'), `${Number(c.product_count || 0)} ${t('results_count')}`)).join('')}
+        </nav>
+
+        <section class="block">
+          <div class="block-head">
+            <h2>${esc(t('title_cats'))}</h2>
+            <a href="/shop" data-nav="/shop">${esc(t('view_shop'))} ${arrow}</a>
           </div>
           <div class="cat-grid">
-            ${parents
-              .map(
-                (c) => `
-              <a href="/shop?category=${encodeURIComponent(c.slug)}" data-nav="/shop?category=${encodeURIComponent(c.slug)}" class="cat-card">
-                <div class="cat-card-media">
-                  <img src="${esc(safeImg(c.image_url))}" alt="${esc(loc(c, 'name'))}" loading="lazy" />
-                </div>
-                <div class="cat-card-body">
-                  <div>
-                    <div class="cat-card-title">${esc(loc(c, 'name'))}</div>
-                    <div class="cat-card-count">${Number(c.product_count || 0)} ${esc(t('results_count'))}</div>
-                  </div>
-                  <span class="cat-card-arrow">${ic('arrowRight', 16, 2)}</span>
-                </div>
-              </a>`
-              )
-              .join('')}
+            ${parents.map((c) => `
+              <a href="${catHref(c)}" data-nav="${catHref(c)}" class="cat-card">
+                <img src="${esc(safeImg(c.image_url))}" alt="" loading="lazy" />
+                <span>${esc(loc(c, 'name'))}</span>
+              </a>`).join('')}
           </div>
-        </div>
-      </section>
+        </section>
 
-      <!-- Segmented Arrivals & Offers -->
-      <section class="section section-canvas">
-        <div class="container">
-          <div class="section-head">
-            <div>
-              <span class="section-kicker">${esc(t('kicker_new'))}</span>
-              <h2 class="section-title">${esc(t('title_new'))}</h2>
-            </div>
-            <div class="filter-pills">
-              <button type="button" class="filter-pill ${state.homeTab === 'all' ? 'active' : ''}" data-home-tab="all">${esc(t('tab_all'))}</button>
-              <button type="button" class="filter-pill ${state.homeTab === 'new' ? 'active' : ''}" data-home-tab="new">${esc(t('tab_new'))}</button>
-              <button type="button" class="filter-pill ${state.homeTab === 'offer' ? 'active' : ''}" data-home-tab="offer">${esc(t('tab_offers'))}</button>
-            </div>
-          </div>
-          <div class="product-grid" id="home-tab-grid">
-            ${tabProducts.slice(0, 8).map(productCardHTML).join('')}
-          </div>
-        </div>
-      </section>
+        <section class="block promo-pair">
+          ${promo(t('nav_new'), t('promo_new_sub'), '/shop?filter=new', fresh[0]?.image_url)}
+          ${promo(t('nav_offers'), t('promo_offers_sub'), '/shop?filter=offer', (offers.find((p) => p.image_url !== fresh[0]?.image_url && p.image_url.includes('cable')) || offers[offers.length - 1])?.image_url)}
+        </section>
 
-      <section class="section">
-        <div class="container info-columns">
+        ${banner(t('kicker_delivery'), t('title_delivery'),
+          freeFrom.length ? `${t('free_from')} ${formatFCFA(Math.min(...freeFrom))} · ${t('pay_cod')}` : t('trust_1_s'),
+          '/shop', t('view_shop'), '/images/cat-others.png')}
+
+        ${row(t('title_featured'), featured, '/shop')}
+        ${row(t('nav_new'), fresh, '/shop?filter=new')}
+
+        <section class="block promo-pair tall">
+          ${parents.slice(0, 2).map((c) => promo(loc(c, 'name'), loc(c, 'description'), catHref(c), c.image_url)).join('')}
+        </section>
+
+        ${row(t('nav_offers'), offers, '/shop?filter=offer')}
+
+        ${banner(t('footer_contact'), t('touch_title'), t('touch_sub'), waLink(), 'WhatsApp', '/images/cat-mobile.png')}
+
+        <section class="block info-columns">
           <div>
-            <h2 class="section-title" style="margin-bottom:20px;">${esc(t('title_delivery'))}</h2>
+            <h2>${esc(t('delivery_section'))}</h2>
             <div class="row-list">
               ${state.zones.map((z) => `
                 <div class="row-item">
@@ -531,31 +521,32 @@
             </div>
           </div>
           <div>
-            <h2 class="section-title" style="margin-bottom:20px;">${esc(t('payment_section'))}</h2>
+            <h2>${esc(t('payment_section'))}</h2>
             <div class="row-list">
               ${['wave', 'om', 'cod'].map((k) => `<div class="row-item"><div><strong>${esc(t('pay_title_' + k))}</strong><small>${esc(t('pay_desc_' + k))}</small></div></div>`).join('')}
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </div>
     `;
 
     bindProductCards(root, prodMap);
-    root.querySelectorAll('[data-home-tab]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.homeTab = btn.dataset.homeTab;
-        const grid = document.getElementById('home-tab-grid');
-        root.querySelectorAll('[data-home-tab]').forEach((b) => b.classList.toggle('active', b === btn));
-        const list =
-          state.homeTab === 'new'
-            ? state.allProducts.filter((p) => p.is_new)
-            : state.homeTab === 'offer'
-            ? state.allProducts.filter((p) => p.is_offer || (p.compare_price_xof && p.compare_price_xof > p.price_xof))
-            : state.allProducts;
-        grid.innerHTML = list.slice(0, 8).map(productCardHTML).join('');
-        bindProductCards(grid, prodMap);
-      });
-    });
+
+    let current = 0;
+    const show = (n) => {
+      current = n;
+      root.querySelectorAll('.hero-slide').forEach((el, i) => el.classList.toggle('active', i === n));
+      root.querySelectorAll('[data-slide]').forEach((el, i) => el.classList.toggle('active', i === n));
+    };
+    const hero = root.querySelector('.hero');
+    root.querySelectorAll('[data-slide]').forEach((b) => b.addEventListener('click', () => show(Number(b.dataset.slide))));
+    clearInterval(heroTimer);
+    if (slides.length > 1 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      heroTimer = setInterval(() => {
+        if (!hero.isConnected) return clearInterval(heroTimer);
+        if (!hero.matches(':hover, :focus-within')) show((current + 1) % slides.length);
+      }, 6000);
+    }
   }
 
   // ─── VIEW: Shop ───────────────────────────────────────────────

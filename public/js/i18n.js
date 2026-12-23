@@ -1,6 +1,11 @@
 /* SIDJONG — Bilingual Dictionary (FR default for Senegal + ES switcher) */
 window.SIDJONG_I18N = {
   fr: {
+    see_more: 'Voir plus',
+    nav_service: 'Service client',
+    short_offers: 'Prix réduits',
+    promo_new_sub: 'Les derniers arrivages en boutique.',
+    promo_offers_sub: 'Nos prix réduits du moment.',
     touch_title: 'Parlons de votre commande',
     touch_sub: 'Écrivez-nous sur WhatsApp, nous répondons à vos questions.',
     footer_headline: 'Achetez, gagnez du temps',
@@ -126,6 +131,11 @@ window.SIDJONG_I18N = {
     free_ship_reached: 'Félicitations ! Vous bénéficiez de la livraison GRATUITE !',
   },
   es: {
+    see_more: 'Ver más',
+    nav_service: 'Atención al cliente',
+    short_offers: 'Precios rebajados',
+    promo_new_sub: 'Las últimas novedades de la tienda.',
+    promo_offers_sub: 'Nuestros precios rebajados del momento.',
     touch_title: 'Hablemos de tu pedido',
     touch_sub: 'Escríbenos por WhatsApp y respondemos tus dudas.',
     footer_headline: 'Compra, ahorra tiempo',

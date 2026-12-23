@@ -9,11 +9,18 @@
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body>
-  <!-- Slim Utility Bar -->
+  <!-- Utility strip -->
   <div class="promo-bar">
-    <div class="promo-bar-inner">
-      <span class="promo-dot"></span>
+    <div class="container promo-bar-inner">
       <span id="promo-bar-text">Livraison gratuite à Dakar dès 50 000 FCFA · Wave, Orange Money &amp; paiement à la livraison</span>
+      <span class="utility-links">
+        <span>Sénégal</span><span>FCFA</span>
+        <a href="/contact" data-nav="/contact" data-i18n="nav_service">Service client</a>
+        <span class="lang-switch" role="group" aria-label="Langue">
+          <button type="button" class="lang-btn active" data-lang="fr">FR</button>
+          <button type="button" class="lang-btn" data-lang="es">ES</button>
+        </span>
+      </span>
     </div>
   </div>
 
@@ -36,10 +43,9 @@
         </form>
 
         <div class="header-actions">
-          <div class="lang-switch" role="group" aria-label="Langue">
-            <button type="button" class="lang-btn active" data-lang="fr">FR</button>
-            <button type="button" class="lang-btn" data-lang="es">ES</button>
-          </div>
+          <a href="/contact" data-nav="/contact" class="icon-btn header-contact" aria-label="Contact">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
+          </a>
 
           <button type="button" class="icon-btn" id="open-cart-btn" aria-label="Panier">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
@@ -61,17 +67,9 @@
 
   <footer class="site-footer">
     <div class="container">
-      <div class="footer-hero">
-        <div class="footer-touch">
-          <h3 data-i18n="touch_title">Parlons de votre commande</h3>
-          <p data-i18n="touch_sub">Écrivez-nous sur WhatsApp, nous répondons à vos questions.</p>
-          <a href="#" id="footer-wa" class="btn btn-white btn-sm" target="_blank" rel="noopener">WhatsApp</a>
-        </div>
-        <p class="footer-headline" data-i18n="footer_headline">Achetez, gagnez du temps</p>
-      </div>
       <div class="footer-grid">
         <div>
-          <img src="/assets/logo-white.png" alt="SIDJONG" class="footer-logo" />
+          <img src="/assets/mark.png" alt="SIDJONG" class="footer-logo" />
           <p id="footer-tagline">
             Achetez • Gagnez du temps • En toute confiance
           </p>
@@ -103,7 +101,7 @@
       </div>
       <div class="footer-bottom">
         <span>© <span id="footer-year">2026</span> SIDJONG Sénégal. <span data-i18n="footer_rights">Tous droits réservés.</span></span>
-        <span>Dakar · Livraison nationale</span>
+        <a href="#" id="footer-wa" target="_blank" rel="noopener">WhatsApp</a>
       </div>
     </div>
   </footer>
