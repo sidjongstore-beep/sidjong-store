@@ -629,7 +629,51 @@ const server = http.createServer(async (req, res) => {
         .all()
         .map(formatProduct);
 
-      return sendJson(res, 200, { stats, recent_orders: recentOrders, low_stock: lowStock });
+      const today = db
+        .prepare(`
+          SELECT COUNT(*) AS orders,
+                 COALESCE(SUM(CASE WHEN order_status != 'cancelled' THEN total_xof END), 0) AS sales_xof
+          FROM orders WHERE date(created_at) = date('now')
+        `)
+        .get();
+
+      // Order dates are stored in UTC, which is also Senegal's local time
+      const perDay = db.prepare("SELECT COUNT(*) AS cnt FROM orders WHERE date(created_at) = ? AND order_status != 'cancelled'");
+      const daily = [];
+      for (let back = 9; back >= 0; back--) {
+        const date = new Date(Date.now() - back * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+        daily.push({ date, orders: perDay.get(date).cnt });
+      }
+
+      const validOrders = db.prepare("SELECT order_status, payment_method, items_json FROM orders WHERE order_status != 'cancelled'").all();
+      const productCategory = new Map(db.prepare('SELECT id, category_id FROM products').all().map((p) => [p.id, p.category_id]));
+      const units = new Map();
+      const payments = { wave: 0, orange_money: 0, cod: 0 };
+      for (const order of validOrders) {
+        if (order.payment_method in payments) payments[order.payment_method] += 1;
+        for (const item of safeJsonParse(order.items_json, [])) {
+          const categoryId = productCategory.get(item.product_id);
+          if (categoryId) units.set(categoryId, (units.get(categoryId) || 0) + Number(item.qty || 0));
+        }
+      }
+      const categorySales = db
+        .prepare('SELECT id, name, name_es FROM categories WHERE parent_id IS NULL ORDER BY sort_order ASC, id ASC')
+        .all()
+        .map((c) => ({ name: c.name_es || c.name, units: units.get(c.id) || 0 }))
+        .sort((a, b) => b.units - a.units)
+        .slice(0, 4);
+
+      return sendJson(res, 200, {
+        stats,
+        recent_orders: recentOrders,
+        low_stock: lowStock,
+        today,
+        daily,
+        delivered_orders: validOrders.filter((o) => o.order_status === 'delivered').length,
+        valid_orders: validOrders.length,
+        category_sales: categorySales,
+        payments,
+      });
     }
 
     // Admin upload image

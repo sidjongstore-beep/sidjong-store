@@ -39,15 +39,15 @@
         <img src="/assets/mark.png" alt="" /><span>SIDJONG</span>
       </div>
       <nav class="sidebar-nav">
-        <button type="button" class="nav-item active" data-tab="dashboard"><span data-icon="barChart"></span>Resumen</button>
+        <button type="button" class="nav-item active" data-tab="dashboard"><span data-icon="grid"></span>Resumen</button>
         <button type="button" class="nav-item" data-tab="products"><span data-icon="box"></span>Productos</button>
         <button type="button" class="nav-item" data-tab="categories"><span data-icon="layers"></span>Categorías</button>
         <button type="button" class="nav-item" data-tab="orders"><span data-icon="receipt"></span>Pedidos</button>
         <button type="button" class="nav-item" data-tab="zones"><span data-icon="truck"></span>Zonas de envío</button>
-        <button type="button" class="nav-item" data-tab="messages"><span data-icon="messageCircle"></span>Mensajes</button>
-        <button type="button" class="nav-item" data-tab="settings"><span data-icon="settings"></span>Ajustes y seguridad</button>
+        <button type="button" class="nav-item" data-tab="messages"><span data-icon="messageCircle"></span>Mensajes<b class="nav-badge hide" id="msg-badge"></b></button>
       </nav>
       <div class="sidebar-footer">
+        <button type="button" class="nav-item" data-tab="settings"><span data-icon="settings"></span>Ajustes y seguridad</button>
         <a href="/" target="_blank" class="nav-item"><span data-icon="externalLink"></span>Ver tienda online</a>
         <button type="button" class="nav-item" id="logout-btn"><span data-icon="logOut"></span>Cerrar sesión</button>
       </div>
@@ -57,11 +57,13 @@
       <header class="topbar">
         <div style="display:flex;align-items:center;gap:12px;">
           <button type="button" class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Menú"><span data-icon="menu"></span></button>
-          <h2 id="topbar-title">Resumen de la tienda</h2>
+          <div class="title-block"><h2 id="topbar-title">Resumen de la tienda</h2><span id="topbar-date"></span></div>
         </div>
-        <div class="topbar-actions" style="display:flex;align-items:center;gap:10px;">
-          <span class="pill pill-navy" id="admin-user-pill">admin</span>
-          <a href="/" target="_blank" class="btn btn-outline btn-sm">Abrir tienda <span data-icon="externalLink" data-size="15"></span></a>
+        <div class="topbar-actions">
+          <button type="button" class="round-btn" id="top-add" aria-label="Nuevo producto" title="Nuevo producto"><span data-icon="plus"></span></button>
+          <button type="button" class="round-btn" id="top-search" aria-label="Buscar productos" title="Buscar productos"><span data-icon="search"></span></button>
+          <button type="button" class="round-btn" id="top-bell" aria-label="Mensajes" title="Mensajes"><span data-icon="bell"></span><i class="hide" id="bell-dot"></i></button>
+          <span class="avatar" id="admin-user-pill">A</span>
         </div>
       </header>
       <div class="content" id="admin-content"></div>
