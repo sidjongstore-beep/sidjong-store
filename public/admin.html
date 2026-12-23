@@ -27,7 +27,7 @@
       <div id="login-error" class="hide" style="background:var(--red-soft);color:var(--red);padding:10px;border-radius:9px;font-size:0.84rem;font-weight:600;margin-bottom:12px;"></div>
       <button type="submit" class="btn btn-primary" style="width:100%;padding:13px;">Entrar al panel</button>
       <div style="text-align:center;margin-top:16px;">
-        <a href="/" style="font-size:0.84rem;color:var(--muted);text-decoration:none;font-weight:600;">← Volver a la tienda</a>
+        <a href="/" style="font-size:0.84rem;color:var(--muted);text-decoration:none;font-weight:600;"><span data-icon="arrowLeft" data-size="15"></span> Volver a la tienda</a>
       </div>
     </form>
   </div>
@@ -61,7 +61,7 @@
         </div>
         <div class="topbar-actions" style="display:flex;align-items:center;gap:10px;">
           <span class="pill pill-navy" id="admin-user-pill">admin</span>
-          <a href="/" target="_blank" class="btn btn-outline btn-sm">Abrir tienda ↗</a>
+          <a href="/" target="_blank" class="btn btn-outline btn-sm">Abrir tienda <span data-icon="externalLink" data-size="15"></span></a>
         </div>
       </header>
       <div class="content" id="admin-content"></div>
@@ -73,7 +73,7 @@
     <div class="modal" id="modal-box">
       <div class="modal-head">
         <h3 id="modal-title">Editar</h3>
-        <button type="button" class="btn btn-outline btn-sm" id="modal-close-btn">✕</button>
+        <button type="button" class="btn btn-outline btn-sm" id="modal-close-btn" aria-label="Cerrar"><span data-icon="close" data-size="15"></span></button>
       </div>
       <div id="modal-body"></div>
     </div>

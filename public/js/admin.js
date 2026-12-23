@@ -71,7 +71,7 @@
   }
 
   document.querySelectorAll('[data-icon]').forEach((el) => {
-    el.outerHTML = window.icon(el.dataset.icon, 18, 1.8);
+    el.outerHTML = window.icon(el.dataset.icon, Number(el.dataset.size || 18));
   });
 
   function showShell(user) {
@@ -434,10 +434,10 @@
         </div>
 
         <div class="check-row">
-          <label><input type="checkbox" id="pf-featured" ${prod?.is_featured ? 'checked' : ''} /> ⭐ Destacado</label>
-          <label><input type="checkbox" id="pf-new" ${prod?.is_new ? 'checked' : ''} /> 🆕 Novedad</label>
-          <label><input type="checkbox" id="pf-offer" ${prod?.is_offer ? 'checked' : ''} /> 🔥 Oferta</label>
-          <label><input type="checkbox" id="pf-active" ${prod?.is_active !== false ? 'checked' : ''} /> 👁️ Visible en tienda</label>
+          <label><input type="checkbox" id="pf-featured" ${prod?.is_featured ? 'checked' : ''} /> ${window.icon('star', 16)} Destacado</label>
+          <label><input type="checkbox" id="pf-new" ${prod?.is_new ? 'checked' : ''} /> ${window.icon('zap', 16)} Novedad</label>
+          <label><input type="checkbox" id="pf-offer" ${prod?.is_offer ? 'checked' : ''} /> ${window.icon('fire', 16)} Oferta</label>
+          <label><input type="checkbox" id="pf-active" ${prod?.is_active !== false ? 'checked' : ''} /> ${window.icon('eye', 16)} Visible en tienda</label>
         </div>
 
         <div style="display:flex;justify-content:flex-end;gap:10px;">
@@ -603,7 +603,7 @@
                       .map(
                         (s) => `<tr style="background:#fafafa;">
                           <td></td>
-                          <td style="padding-left:24px;">↳ ${esc(s.name)} <small style="color:var(--muted);">(${esc(s.name_es || '')})</small></td>
+                          <td style="padding-left:24px;">${window.icon('arrowElbow', 15)} ${esc(s.name)} <small style="color:var(--muted);">(${esc(s.name_es || '')})</small></td>
                           <td><span class="pill pill-blue">Subcategoría</span></td>
                           <td>${s.sort_order}</td>
                           <td>${s.product_count || 0}</td>
@@ -810,7 +810,7 @@
             <input id="of-pay-ref" value="${esc(o.payment_ref || '')}" placeholder="Ej: WV-883421" />
           </div>
           <div class="field full" style="display:flex;flex-direction:row;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0;">
-            <a href="${esc(waUrl)}" target="_blank" rel="noopener" class="btn" style="background:#25d366;color:#fff;">WhatsApp al cliente ↗</a>
+            <a href="${esc(waUrl)}" target="_blank" rel="noopener" class="btn" style="background:#25d366;color:#fff;">${window.icon('whatsapp', 17)} WhatsApp al cliente</a>
             <button type="submit" class="btn btn-primary">Guardar actualización</button>
           </div>
         </form>
