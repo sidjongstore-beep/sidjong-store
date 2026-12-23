@@ -268,7 +268,7 @@ function serveFileSafe(res, baseDir, relPath, accept = '') {
   const ext = path.extname(fullPath).toLowerCase();
   const contentType = MIME_TYPES[ext] || 'application/octet-stream';
   const stat = fs.statSync(fullPath);
-  const cacheControl = ext === '.html' ? 'no-cache' : 'public, max-age=3600';
+  const cacheControl = ['.html', '.css', '.js'].includes(ext) ? 'no-cache' : 'public, max-age=3600';
   res.writeHead(200, {
     'Content-Type': contentType,
     'Content-Length': stat.size,
