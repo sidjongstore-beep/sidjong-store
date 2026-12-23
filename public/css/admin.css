@@ -211,3 +211,6 @@ tr:last-child td { border-bottom: 0; }
   .order-list li { grid-template-columns: 42px minmax(0,1fr) auto; }
   .order-list .avatar, .order-list .extra { display: none; }
 }
+
+.toolbar-input { height: 40px; min-width: 0; max-width: 100%; padding: 0 16px; border: 1px solid var(--border); border-radius: 999px; background: #fff; }
+input.toolbar-input { width: 280px; }
