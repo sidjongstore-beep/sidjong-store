@@ -111,7 +111,7 @@
     if (badge) {
       const grew = cartCount() > Number(badge.textContent);
       badge.textContent = String(cartCount());
-      if (grew && !calm.matches) badge.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.6)' }, { transform: 'scale(1)' }], 420);
+      if (grew && !calm.matches) badge.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.2)' }, { transform: 'scale(1)' }], 300);
     }
     const mBadge = document.getElementById('m-cart-badge');
     if (mBadge) mBadge.textContent = String(cartCount() || '');
@@ -1317,7 +1317,7 @@
     '.m-banner,.m-tile,.m-head,.m-slides,.m-info';
   let revealer;
 
-  // Blocks rise into place as they come into view. They are never hidden
+  // Blocks fade into place as they come into view. They are never hidden
   // beforehand, so nothing stays invisible if this does not run.
   function reveal() {
     revealer?.disconnect();
@@ -1326,8 +1326,8 @@
       entries.filter((en) => en.isIntersecting).forEach((en, i) => {
         observer.unobserve(en.target);
         en.target.animate(
-          [{ opacity: 0, transform: 'translateY(22px)' }, { opacity: 1, transform: 'none' }],
-          { duration: 520, delay: Math.min(i, 8) * 60, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' }
+          [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }],
+          { duration: 450, delay: Math.min(i, 4) * 30, easing: 'ease-out', fill: 'backwards' }
         );
       });
     });

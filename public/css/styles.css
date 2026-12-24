@@ -667,20 +667,17 @@ body[data-view="success"] main{padding:0}
 @media (max-width:360px){.wa-card .ok-copy{padding:8px 10px}.wa-card .ok-text strong{font-size:.9rem}.wa-card .ok-chip{width:40px;height:40px}}
 
 /* ── Motion (entrances on scroll are in app.js) ── */
-@keyframes rise{from{opacity:0;transform:translateY(18px)}}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}}
 @keyframes fade{from{opacity:0}}
-@keyframes pop{from{opacity:0;transform:scale(.6)}}
 @media (prefers-reduced-motion:no-preference){
-  .hero-slide.active .hero-copy>*{animation:rise .6s cubic-bezier(.2,.7,.2,1) backwards}
+  .hero-slide.active .hero-copy>*{animation:rise .5s ease-out backwards}
   .hero-slide.active .hero-copy>:nth-child(2){animation-delay:.08s}
   .hero-slide.active .hero-copy>:nth-child(3){animation-delay:.16s}
-  .hero-slide.active .hero-copy>:nth-child(4){animation-delay:.24s}
+  .hero-slide.active .hero-copy>:nth-child(4){animation-delay:.11s}
   .hero-slide.active .hero-visual{animation:fade .8s backwards}
-  .hero-slide.active .hero-visual>img{animation:float 6s ease-in-out infinite alternate}
-  @keyframes float{from{translate:0 6px}to{translate:0 -10px}}
 
   .btn,.btn-card-buy,.filter-pill,.icon-btn,.round-btn,.ok-copy,.ok-go{transition:background .2s,color .2s,border-color .2s,transform .15s,box-shadow .2s}
-  .btn:active:not(:disabled),.btn-card-buy:active:not(:disabled),.filter-pill:active,.icon-btn:active,.round-btn:active,.ok-copy:active,.ok-go:active{transform:scale(.94)}
+  .btn:active:not(:disabled),.btn-card-buy:active:not(:disabled),.filter-pill:active,.icon-btn:active,.round-btn:active,.ok-copy:active,.ok-go:active{transform:scale(.98)}
   .product-card,.cat-card,.promo-card{transition:translate .25s,box-shadow .25s}
   .product-media img,.cat-card img,.promo-card img{transition:scale .45s cubic-bezier(.2,.7,.2,1)}
 
@@ -690,15 +687,15 @@ body[data-view="success"] main{padding:0}
 
   .ok-card:not(.wa-card){animation:rise .55s cubic-bezier(.2,.7,.2,1) backwards}
   .ok-card:not(.wa-card)>*{animation:rise .5s backwards}
-  .ok-card:not(.wa-card)>:nth-child(2){animation-delay:.1s}
-  .ok-card:not(.wa-card)>:nth-child(3){animation-delay:.17s}
-  .ok-card:not(.wa-card)>:nth-child(4){animation-delay:.24s}
-  .ok-card:not(.wa-card)>:nth-child(n+5){animation-delay:.31s}
-  .ok-card:not(.wa-card) .ok-go{animation:pop .5s .55s cubic-bezier(.3,1.6,.5,1) backwards}
+  .ok-card:not(.wa-card)>:nth-child(2){animation-delay:.05s}
+  .ok-card:not(.wa-card)>:nth-child(3){animation-delay:.08s}
+  .ok-card:not(.wa-card)>:nth-child(4){animation-delay:.11s}
+  .ok-card:not(.wa-card)>:nth-child(n+5){animation-delay:.14s}
+  .ok-card:not(.wa-card) .ok-go{animation:fade .4s .3s backwards}
 }
 @media (hover:hover) and (prefers-reduced-motion:no-preference){
-  .product-card:hover,.cat-card:hover,.promo-card:hover{translate:0 -6px;box-shadow:0 20px 40px rgba(18,57,58,.14)}
-  .product-card:hover .product-media img,.cat-card:hover img,.promo-card:hover img{scale:1.06}
-  .btn:hover:not(:disabled){transform:translateY(-2px)}
-  .ok-go:hover{transform:translateX(4px)}
+  .product-card:hover,.cat-card:hover,.promo-card:hover{translate:0 -2px;box-shadow:0 16px 34px rgba(18,57,58,.11)}
+  .product-card:hover .product-media img,.cat-card:hover img,.promo-card:hover img{scale:1.02}
+  .btn:hover:not(:disabled){transform:translateY(-1px)}
+  .ok-go:hover{transform:translateX(2px)}
 }
