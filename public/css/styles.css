@@ -541,8 +541,8 @@ body{background:var(--bg) linear-gradient(160deg,#e5e8e5 55%,#e6ecd6) fixed}
 .row-controls button:hover:not(:disabled){border-color:var(--ink)}
 .row-controls button:disabled{opacity:.4;cursor:default}
 
-/* Wave and Orange Money logos, on white so they read on any background */
-.pay-logo{height:32px;width:auto;flex:none;padding:6px 9px;box-sizing:border-box;background:#fff;border-radius:8px;vertical-align:middle}
+/* Wave and Orange Money logos, transparent; the footer uses white-lettered copies */
+.pay-logo{height:26px;width:auto;flex:none;vertical-align:middle}
 .row-item>.pay-logo{margin-left:auto;align-self:center}
 .footer-pay-chips{align-items:center}
 .pay-instructions>.pay-logo{display:block;margin-bottom:8px}
