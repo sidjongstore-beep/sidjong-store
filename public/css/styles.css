@@ -702,3 +702,11 @@ body[data-view="success"] main{padding:0}
 }
 .ok-chip.logo .pay-logo.pay-logo-cod{height:36px}
 @media (max-width:560px){.ok-chip.logo .pay-logo.pay-logo-cod{height:28px}}
+
+/* Delivery banner: light, so the rider illustration stands out */
+.banner.delivery{background:var(--card);border:var(--edge);box-shadow:var(--shadow);color:var(--ink)}
+.banner.delivery p,.banner.delivery .kicker{color:var(--ink-2)}
+.banner.delivery .btn-outline{background:var(--dark);border-color:var(--dark);color:#fff}
+.banner.delivery>img{width:min(100%,320px);aspect-ratio:auto;object-fit:contain;border-radius:0}
+@media (max-width:860px){.banner.delivery>img{width:min(100%,240px);justify-self:center}}
+@media (max-width:720px){.m-home .banner.delivery{margin:20px 0 4px}}

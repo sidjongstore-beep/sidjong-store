@@ -508,8 +508,8 @@
       </a>`;
     const thumb = (src) => `<img src="${esc(safeImg(src))}" alt="" loading="lazy" />`;
 
-    const banner = (kicker, title, sub, href, cta, img) => `
-      <section class="block banner">
+    const banner = (kicker, title, sub, href, cta, img, cls = '') => `
+      <section class="block banner ${cls}">
         <div class="banner-copy">
           <span class="kicker">${esc(kicker)}</span>
           <h2>${esc(title)}</h2>
@@ -520,6 +520,10 @@
       </section>`;
 
     const freeFrom = state.zones.map((z) => z.free_above_xof).filter(Boolean);
+
+    const deliveryBanner = banner(t('kicker_delivery'), t('title_delivery'),
+      freeFrom.length ? `${t('free_from')} ${formatFCFA(Math.min(...freeFrom))} · ${t('pay_cod')}` : t('trust_1_s'),
+      '/shop', t('view_shop'), '/images/delivery-rider.png', 'delivery');
 
     // Phone home screen (shown under 720px, the desktop one is hidden there)
     const maxDisc = Math.max(0, ...offers.map((p) => discountPercent(p.price_xof, p.compare_price_xof) || 0));
@@ -543,6 +547,7 @@
           ${parents.map((c) => tile(catHref(c), catIcon(c), loc(c, 'name'))).join('')}
         </nav>
         ${mGrid(t('nav_new'), fresh.length ? fresh : all, '/shop?filter=new')}
+        ${deliveryBanner}
         ${mGrid(t('nav_offers'), offers, '/shop?filter=offer')}
         ${mGrid(t('title_featured'), featured, '/shop')}
       </div>`;
@@ -598,9 +603,7 @@
           ${promo(t('nav_offers'), t('promo_offers_sub'), '/shop?filter=offer', (offers.find((p) => p.image_url !== fresh[0]?.image_url && p.image_url.includes('cable')) || offers[offers.length - 1])?.image_url)}
         </section>
 
-        ${banner(t('kicker_delivery'), t('title_delivery'),
-          freeFrom.length ? `${t('free_from')} ${formatFCFA(Math.min(...freeFrom))} · ${t('pay_cod')}` : t('trust_1_s'),
-          '/shop', t('view_shop'), '/images/cat-others.png')}
+        ${deliveryBanner}
 
         ${row(t('title_featured'), featured, '/shop')}
         ${row(t('nav_new'), fresh, '/shop?filter=new')}
