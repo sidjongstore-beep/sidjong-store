@@ -33,7 +33,7 @@
   function toast(msg, isError = false) {
     const el = document.getElementById('toast-box');
     el.textContent = msg;
-    el.style.borderLeftColor = isError ? '#dc2626' : '#e4ee6b';
+    el.style.borderLeftColor = isError ? '#dc2626' : '#dcbc92';
     el.classList.remove('hide');
     clearTimeout(toast._t);
     toast._t = setTimeout(() => el.classList.add('hide'), 3000);
@@ -638,7 +638,7 @@
                     </tr>
                     ${subs
                       .map(
-                        (s) => `<tr style="background:#fafafa;">
+                        (s) => `<tr class="sub-row">
                           <td></td>
                           <td style="padding-left:24px;">${window.icon('arrowElbow', 15)} ${esc(s.name)} <small style="color:var(--muted);">(${esc(s.name_es || '')})</small></td>
                           <td><span class="pill pill-blue">Subcategoría</span></td>
