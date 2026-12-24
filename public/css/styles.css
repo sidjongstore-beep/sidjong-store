@@ -1,16 +1,14 @@
 /* SIDJONG storefront. Light marketplace layout: soft grey and cream panels,
    compact product cards, amber accents. */
 
-@font-face{font-family:Archivo;src:url(/fonts/archivo-latin-wdth-normal.woff2) format('woff2');font-weight:100 900;font-stretch:62% 125%;font-display:swap}
-@font-face{font-family:Archivo;src:url(/fonts/archivo-latin-ext-wdth-normal.woff2) format('woff2');font-weight:100 900;font-stretch:62% 125%;font-display:swap;unicode-range:U+0100-024F,U+0300-036F,U+1E00-1EFF,U+2020,U+20A0-20CF}
-@font-face{font-family:Urbanist;src:url(/fonts/urbanist-latin-wght-normal.woff2) format('woff2');font-weight:100 900;font-display:swap}
-@font-face{font-family:Urbanist;src:url(/fonts/urbanist-latin-ext-wght-normal.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0100-024F,U+0300-036F,U+1E00-1EFF,U+2020,U+20A0-20CF}
+@font-face{font-family:Outfit;src:url(/fonts/outfit-latin-wght-normal.woff2) format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:Outfit;src:url(/fonts/outfit-latin-ext-wght-normal.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0100-024F,U+0300-036F,U+1E00-1EFF,U+2020,U+20A0-20CF}
 
 :root{
   --ink:#161618;--ink-2:#55555b;--ink-3:#8b8b91;--bg:#fff;--paper:#f3f3f4;--tile:#f4f4f5;--cream:#f9f5f1;--amber:#f7a400;
   --line:#e2e2e2;--line-2:#cbcbcb;--dark:#141416;--green:#1d7a4d;--red:#b42318;
-  --wide:Urbanist,system-ui,sans-serif;
-  --body:Urbanist,system-ui,-apple-system,'Segoe UI',sans-serif;
+  --wide:Outfit,system-ui,sans-serif;
+  --body:Outfit,system-ui,-apple-system,'Segoe UI',sans-serif;
 }
 *,*::before,*::after{box-sizing:border-box}
 html{scroll-behavior:smooth;-webkit-font-smoothing:antialiased}
