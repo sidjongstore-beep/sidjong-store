@@ -1017,7 +1017,7 @@
         .replace('{zone}', order.zone_name);
       const row = (icon, label, value, copy) => `
         <div class="ok-field">
-          <span class="ok-chip">${icon}</span>
+          <span class="ok-chip${icon.startsWith('<img') ? ' logo' : ''}">${icon}</span>
           <span class="ok-text"><small>${esc(label)}</small><strong>${esc(value)}</strong></span>
           ${copy ? `<button type="button" class="ok-copy" data-copy="${esc(value)}">${esc(t('copy'))}</button>` : ''}
         </div>`;
@@ -1033,7 +1033,7 @@
             <h1>${esc(t('order_ok_title'))}</h1>
             ${row(ic('receipt', 22), t('order_num_label'), order.order_number, true)}
             ${account
-              ? row(ic('smartphone', 22), pay === 'wave' ? 'Wave' : 'Orange Money', account, true)
+              ? row(payLogo(pay === 'wave' ? 'wave' : 'om'), pay === 'wave' ? 'Wave' : 'Orange Money', account, true)
               : row(ic('banknote', 22), t('pay_title_cod'), total, false)}
             <p class="ok-note">${esc(hint)}</p>
             <div class="ok-items">
