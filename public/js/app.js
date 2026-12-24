@@ -992,6 +992,18 @@
     root.querySelectorAll('[data-co-rm]').forEach((b) => b.addEventListener('click', () => removeFromCart(Number(b.dataset.coRm))));
   }
 
+  function bindCopy(root) {
+    root.querySelectorAll('[data-copy]').forEach((btn) => btn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(btn.dataset.copy);
+        btn.textContent = t('copied');
+      } catch {
+        // No clipboard (plain http): select the value so it can be copied by hand
+        window.getSelection().selectAllChildren(btn.parentElement.querySelector('strong'));
+      }
+    }));
+  }
+
   // ─── VIEW: Checkout ───────────────────────────────────────────
   function renderCheckout() {
     const root = document.getElementById('app-root');
@@ -1049,15 +1061,7 @@
           </div>
         </div>
       `;
-      root.querySelectorAll('[data-copy]').forEach((btn) => btn.addEventListener('click', async () => {
-        try {
-          await navigator.clipboard.writeText(btn.dataset.copy);
-          btn.textContent = t('copied');
-        } catch {
-          // No clipboard (plain http): select the value so it can be copied by hand
-          window.getSelection().selectAllChildren(btn.parentElement.querySelector('strong'));
-        }
-      }));
+      bindCopy(root);
       document.getElementById('back-home-after-order')?.addEventListener('click', () => {
         state.lastOrder = null;
         navigate('/shop');
@@ -1219,6 +1223,8 @@
   // ─── VIEW: Contact ────────────────────────────────────────────
   function renderContact() {
     const root = document.getElementById('app-root');
+    const waNumber = '+' + String(state.settings.whatsapp_number || '221770000000').replace(/\D/g, '')
+      .replace(/^221(\d{2})(\d{3})(\d{2})(\d{2})$/, '221 $1 $2 $3 $4');
     root.innerHTML = `
       <section class="page-hero-mini">
         <div class="container"><h1 class="display">${esc(t('contact_title'))}</h1><p>${esc(t('contact_sub'))}</p></div>
@@ -1226,11 +1232,22 @@
       <div class="container">
         <div class="contact-grid">
           <div>
-            <div class="contact-card-wa">
-              <div style="width:44px;height:44px;border-radius:12px;background:rgba(255,255,255,0.12);display:flex;align-items:center;justify-content:center;margin-bottom:16px;">${ic('whatsapp', 22)}</div>
-              <h2 style="margin:0 0 8px;font-family:var(--font-display);letter-spacing:-0.025em;">${esc(t('wa_card_title'))}</h2>
-              <p style="margin:0 0 22px;opacity:0.78;font-size:0.92rem;line-height:1.6;">${esc(t('wa_card_sub'))}</p>
-              <a href="${esc(waLink())}" target="_blank" rel="noopener" class="btn btn-white">${ic('whatsapp', 17)} ${esc(t('wa_open_btn'))}</a>
+            <div class="ok-card wa-card">
+              <div class="ok-top">
+                <span class="ok-brand">SIDJONG</span>
+                <a href="${esc(waLink())}" target="_blank" rel="noopener" class="ok-link">WhatsApp</a>
+              </div>
+              <h2>${esc(t('wa_card_title'))}</h2>
+              <div class="ok-field">
+                <span class="ok-chip">${ic('whatsapp', 22)}</span>
+                <span class="ok-text"><small>WhatsApp</small><strong>${esc(waNumber)}</strong></span>
+                <button type="button" class="ok-copy" data-copy="${esc(waNumber)}">${esc(t('copy'))}</button>
+              </div>
+              <div class="ok-bottom">
+                <p>${esc(t('wa_card_sub'))}</p>
+                <a href="${esc(waLink())}" target="_blank" rel="noopener" class="ok-go" aria-label="${esc(t('wa_open_btn'))}">${ic('chevronRight', 24)}</a>
+              </div>
+              <p class="ok-sign">${esc(settingLoc('hours'))}</p>
             </div>
             <div class="card-panel">
               <div class="info-list">
@@ -1260,6 +1277,7 @@
       </div>
     `;
 
+    bindCopy(root);
     document.getElementById('contact-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const box = document.getElementById('contact-status');
