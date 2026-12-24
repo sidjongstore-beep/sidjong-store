@@ -653,3 +653,15 @@ body[data-view="success"] main{padding:0}
 .ok-chip.logo .pay-logo{height:24px}
 @media (max-width:560px){.ok-chip.logo{min-width:46px;padding:0 9px}.ok-chip.logo .pay-logo{height:20px}}
 @media (max-width:360px){.ok-chip.logo{padding:0 7px}.ok-chip.logo .pay-logo{height:14px}}
+
+/* WhatsApp card on the contact page, built like the login card */
+.ok-card.wa-card{width:100%;margin-bottom:20px;padding:30px 28px 26px;border-radius:36px;box-shadow:var(--shadow)}
+.wa-card h2{font-weight:300;font-size:2rem;line-height:1.15;margin:30px 0 22px}
+.wa-card a.ok-link:hover{text-decoration:underline}
+.wa-card .ok-bottom{margin-top:6px;padding-left:4px}
+.wa-card .ok-bottom p{font-weight:500;font-size:.9rem;color:var(--ink-2)}
+.wa-card .ok-go{width:72px;height:72px;margin-left:24px}
+.wa-card .ok-go::before{right:46px;top:20px;width:48px;height:30px}
+.wa-card .ok-sign{margin-top:26px;font-size:.92rem}
+@media (max-width:560px){.ok-card.wa-card{padding:24px 16px}.wa-card h2{font-size:1.7rem;margin:24px 0 18px}}
+@media (max-width:360px){.wa-card .ok-copy{padding:8px 10px}.wa-card .ok-text strong{font-size:.9rem}.wa-card .ok-chip{width:40px;height:40px}}
