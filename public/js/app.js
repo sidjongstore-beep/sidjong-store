@@ -1258,13 +1258,17 @@
               <p class="ok-sign">${esc(settingLoc('hours'))}</p>
             </div>
             ${payStrip()}
-            <div class="card-panel">
-              <div class="info-list">
-                <div class="info-item"><div class="info-icon">${ic('phone', 18, 1.8)}</div><div><strong style="font-size:0.88rem;">Téléphone / WhatsApp</strong><div class="muted" style="font-size:0.86rem;">${esc(state.settings.phone_display || '+221 77 000 00 00')}</div></div></div>
-                <div class="info-item"><div class="info-icon">${ic('mail', 18, 1.8)}</div><div><strong style="font-size:0.88rem;">Email</strong><div class="muted" style="font-size:0.86rem;">${esc(state.settings.email || 'contact@sidjong.sn')}</div></div></div>
-                <div class="info-item"><div class="info-icon">${ic('mapPin', 18, 1.8)}</div><div><strong style="font-size:0.88rem;">Adresse</strong><div class="muted" style="font-size:0.86rem;">${esc(settingLoc('address'))}</div></div></div>
-                <div class="info-item"><div class="info-icon">${ic('clock', 18, 1.8)}</div><div><strong style="font-size:0.88rem;">Horaires</strong><div class="muted" style="font-size:0.86rem;">${esc(settingLoc('hours'))}</div></div></div>
-              </div>
+            <div class="card-panel info-list">
+              ${[
+                ['phone', 'Téléphone / WhatsApp', state.settings.phone_display || '+221 77 000 00 00'],
+                ['mail', 'Email', state.settings.email || 'contact@sidjong.sn'],
+                ['mapPin', 'Adresse', settingLoc('address')],
+                ['clock', 'Horaires', settingLoc('hours')],
+              ].filter(([, , value]) => value).map(([icon, label, value]) => `
+                <div class="ok-field">
+                  <span class="ok-chip">${ic(icon, 22, 1.8)}</span>
+                  <span class="ok-text"><small>${label}</small><strong>${esc(value)}</strong></span>
+                </div>`).join('')}
             </div>
           </div>
 
