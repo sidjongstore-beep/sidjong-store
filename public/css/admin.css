@@ -1,7 +1,7 @@
 /* SIDJONG admin panel. Same language as the login: a soft blurred backdrop,
    frosted cards, pill shapes and light headings, in the shop's sage, deep teal and lime. */
-@font-face{font-family:Urbanist;src:url(/fonts/urbanist-latin-wght-normal.woff2) format('woff2');font-weight:100 900;font-display:swap}
-@font-face{font-family:Urbanist;src:url(/fonts/urbanist-latin-ext-wght-normal.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0100-024F,U+0300-036F,U+1E00-1EFF,U+2020,U+20A0-20CF}
+@font-face{font-family:Outfit;src:url(/fonts/outfit-latin-wght-normal.woff2) format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:Outfit;src:url(/fonts/outfit-latin-ext-wght-normal.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0100-024F,U+0300-036F,U+1E00-1EFF,U+2020,U+20A0-20CF}
 :root {
   --navy: #12393a;
   --ink-soft: #4d5a58;
@@ -33,7 +33,7 @@
     radial-gradient(44% 42% at 86% 90%, #e9f19a 0, transparent 100%),
     radial-gradient(40% 50% at 6% 92%, #b5cdc7 0, transparent 100%),
     #e0e7e2;
-  --font: Urbanist, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font: Outfit, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --display: var(--font);
 }
 
