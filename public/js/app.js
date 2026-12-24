@@ -1257,7 +1257,6 @@
               </div>
               <p class="ok-sign">${esc(settingLoc('hours'))}</p>
             </div>
-            ${payStrip()}
             <div class="card-panel info-list">
               ${[
                 ['phone', 'Téléphone / WhatsApp', state.settings.phone_display || '+221 77 000 00 00'],
