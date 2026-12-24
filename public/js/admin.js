@@ -1087,6 +1087,11 @@
 
   // ─── Bootstrap ───────────────────────────────────────────────
   function init() {
+    document.getElementById('login-forgot').addEventListener('click', (e) => {
+      const hidden = document.getElementById('login-help').classList.toggle('hide');
+      e.currentTarget.setAttribute('aria-expanded', String(!hidden));
+    });
+
     document.getElementById('login-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const errEl = document.getElementById('login-error');

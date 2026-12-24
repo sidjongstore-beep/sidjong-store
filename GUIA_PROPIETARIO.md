@@ -21,6 +21,15 @@ npm start
 
 > **IMPORTANTE (Seguridad):** Nada más entrar por primera vez, ve a **Ajustes y seguridad → Cambiar contraseña del administrador** y define una contraseña segura propia.
 
+### Si olvidas la contraseña
+No hay recuperación por correo. En el servidor de la tienda, con la tienda detenida y desde su carpeta:
+
+1. Ejecuta: `node -e "const {DatabaseSync}=require('node:sqlite');new DatabaseSync('data/sidjong.db').exec('DELETE FROM sessions; DELETE FROM users')"`
+2. Arranca la tienda con la variable `SIDJONG_ADMIN_PASSWORD` puesta a una contraseña nueva.
+3. Entra como `admin` con esa contraseña.
+
+Productos, pedidos y ajustes no se borran.
+
 ---
 
 ## 2. Cómo gestionar tu tienda sin ayuda técnica
