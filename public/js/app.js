@@ -428,6 +428,34 @@
     });
   }
 
+  // Progress line and round arrows under a product row, in place of the scrollbar
+  function addRowControls(row) {
+    const nav = document.createElement('div');
+    nav.className = 'row-controls';
+    const es = state.lang === 'es';
+    nav.innerHTML = `
+      <span class="row-track"><i></i></span>
+      <button type="button" aria-label="${es ? 'Anterior' : 'Précédent'}">${ic('arrowLeft', 20)}</button>
+      <button type="button" aria-label="${es ? 'Siguiente' : 'Suivant'}">${ic('arrowRight', 20)}</button>`;
+    row.after(nav);
+    const fill = nav.querySelector('i');
+    const [prev, next] = nav.querySelectorAll('button');
+    const update = () => {
+      const max = row.scrollWidth - row.clientWidth;
+      nav.hidden = max <= 1;
+      if (nav.hidden) return;
+      fill.style.width = `${Math.min(100, ((row.scrollLeft + row.clientWidth) / row.scrollWidth) * 100)}%`;
+      prev.disabled = row.scrollLeft <= 1;
+      next.disabled = row.scrollLeft >= max - 1;
+    };
+    const move = (dir) => row.scrollBy({ left: dir * row.clientWidth, behavior: 'smooth' });
+    prev.addEventListener('click', () => move(-1));
+    next.addEventListener('click', () => move(1));
+    row.addEventListener('scroll', update, { passive: true });
+    new ResizeObserver(update).observe(row);
+    update();
+  }
+
   // ─── VIEW: Home ───────────────────────────────────────────────
   let heroTimer = null;
 
@@ -601,6 +629,7 @@
     `;
 
     bindProductCards(root, prodMap);
+    root.querySelectorAll('.product-row').forEach(addRowControls);
 
     let current = 0;
     const show = (n) => {

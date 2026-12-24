@@ -529,3 +529,14 @@ body{background:var(--bg) linear-gradient(160deg,#e5e8e5 55%,#e6ecd6) fixed}
   .shop-sidebar .price-inputs input{min-width:0;width:100%;padding:6px 10px;border-radius:999px}
   .shop-sidebar #price-filter-form .btn{width:auto;margin:0!important}
 }
+
+/* Row progress line and arrows */
+.product-row{scrollbar-width:none}
+.product-row::-webkit-scrollbar{display:none}
+.row-controls{display:flex;align-items:center;gap:12px;margin-top:14px}
+.row-controls[hidden]{display:none}
+.row-track{flex:1;height:2px;margin-right:48px;background:var(--line-2)}
+.row-track i{display:block;height:100%;width:0;background:var(--ink);transition:width .15s}
+.row-controls button{width:46px;height:46px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:50%;border:1px solid var(--line-2);background:transparent;color:var(--ink);cursor:pointer}
+.row-controls button:hover:not(:disabled){border-color:var(--ink)}
+.row-controls button:disabled{opacity:.4;cursor:default}
