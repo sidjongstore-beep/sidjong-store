@@ -432,8 +432,8 @@
     });
   }
 
-  const PAY_LOGOS = { wave: ['pay-wave.png', 'Wave'], om: ['pay-om.png', 'Orange Money'] };
-  const payLogo = (k) => (PAY_LOGOS[k] ? `<img class="pay-logo" src="/assets/${PAY_LOGOS[k][0]}" alt="${PAY_LOGOS[k][1]}" />` : '');
+  const PAY_LOGOS = { wave: ['pay-wave.png', 'Wave'], om: ['pay-om.png', 'Orange Money'], cod: ['pay-cod.png', ''] };
+  const payLogo = (k) => (PAY_LOGOS[k] ? `<img class="pay-logo pay-logo-${k}" src="/assets/${PAY_LOGOS[k][0]}" alt="${PAY_LOGOS[k][1]}" />` : '');
 
   // Progress line and round arrows under a product row, in place of the scrollbar
   function addRowControls(row) {
@@ -1050,7 +1050,7 @@
             ${row(ic('receipt', 22), t('order_num_label'), order.order_number, true)}
             ${account
               ? row(payLogo(pay === 'wave' ? 'wave' : 'om'), pay === 'wave' ? 'Wave' : 'Orange Money', account, true)
-              : row(ic('banknote', 22), t('pay_title_cod'), total, false)}
+              : row(payLogo('cod'), t('pay_title_cod'), total, false)}
             <p class="ok-note">${esc(hint)}</p>
             <div class="ok-items">
               ${(order.items || []).map((i) => `<div class="summary-row"><span>${i.qty}× ${esc(i.name)}</span><strong>${esc(formatFCFA(i.price_xof * i.qty))}</strong></div>`).join('')}

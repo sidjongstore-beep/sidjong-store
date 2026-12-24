@@ -543,6 +543,7 @@ body{background:var(--bg) linear-gradient(160deg,#e5e8e5 55%,#e6ecd6) fixed}
 
 /* Wave and Orange Money logos, transparent; the footer uses white-lettered copies */
 .pay-logo{height:26px;width:auto;flex:none;vertical-align:middle}
+.pay-logo.pay-logo-cod{height:40px}
 .row-item>.pay-logo{margin-left:auto;align-self:center}
 .footer-pay-chips{align-items:center}
 .pay-instructions>.pay-logo{display:block;margin-bottom:8px}
@@ -699,3 +700,5 @@ body[data-view="success"] main{padding:0}
   .btn:hover:not(:disabled){transform:translateY(-1px)}
   .ok-go:hover{transform:translateX(2px)}
 }
+.ok-chip.logo .pay-logo.pay-logo-cod{height:36px}
+@media (max-width:560px){.ok-chip.logo .pay-logo.pay-logo-cod{height:28px}}
