@@ -33,7 +33,7 @@
   function toast(msg, isError = false) {
     const el = document.getElementById('toast-box');
     el.textContent = msg;
-    el.style.borderLeftColor = isError ? '#dc2626' : '#dcbc92';
+    el.style.borderLeftColor = isError ? '#dc2626' : '#e4ee6b';
     el.classList.remove('hide');
     clearTimeout(toast._t);
     toast._t = setTimeout(() => el.classList.add('hide'), 3000);
