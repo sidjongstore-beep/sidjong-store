@@ -33,11 +33,11 @@ En la primera visita se crean solas las tablas, el catálogo de ejemplo y el usu
 Para probar en tu ordenador hace falta Node.js 22, las mismas variables, `npm install` y `npm start`.
 
 ### Si olvidas la contraseña
-No hay recuperación por correo. En el servidor de la tienda, con la tienda detenida y desde su carpeta:
+No hay recuperación por correo.
 
-1. Ejecuta: `node -e "const {DatabaseSync}=require('node:sqlite');new DatabaseSync('data/sidjong.db').exec('DELETE FROM sessions; DELETE FROM users')"`
-2. Arranca la tienda con la variable `SIDJONG_ADMIN_PASSWORD` puesta a una contraseña nueva.
-3. Entra como `admin` con esa contraseña.
+1. En Supabase, abre **SQL Editor** y ejecuta: `DELETE FROM sessions; DELETE FROM users; DROP TABLE sidjong_meta;`
+2. En Vercel, pon la variable `SIDJONG_ADMIN_PASSWORD` con una contraseña nueva y haz **Redeploy**.
+3. Abre la tienda y entra como `admin` con esa contraseña.
 
 Productos, pedidos y ajustes no se borran.
 
