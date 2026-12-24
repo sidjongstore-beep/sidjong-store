@@ -224,6 +224,7 @@
       </div>
       <button type="button" class="btn btn-primary btn-block" id="drawer-checkout-btn">${esc(t('checkout_btn'))} ${ic('arrowRight', 16, 2)}</button>
       <button type="button" class="btn btn-outline btn-block btn-sm" style="margin-top:8px;" id="drawer-continue-btn">${esc(t('continue_shop'))}</button>
+      ${payStrip()}
     `;
 
     body.querySelectorAll('[data-cart-dec]').forEach((b) =>
@@ -434,6 +435,7 @@
 
   const PAY_LOGOS = { wave: ['pay-wave.png', 'Wave'], om: ['pay-om.png', 'Orange Money'], cod: ['pay-cod.png', ''] };
   const payLogo = (k) => (PAY_LOGOS[k] ? `<img class="pay-logo pay-logo-${k}" src="/assets/${PAY_LOGOS[k][0]}" alt="${PAY_LOGOS[k][1]}" />` : '');
+  const payStrip = () => `<div class="pay-strip">${['wave', 'om', 'cod'].map(payLogo).join('')}</div>`;
 
   // Progress line and round arrows under a product row, in place of the scrollbar
   function addRowControls(row) {
@@ -902,6 +904,7 @@
             <div class="detail-assurance">
               <div>${ic('truck', 16, 1.8)}<span><strong>${esc(t('trust_1_t'))}</strong> — ${esc(t('trust_1_s'))}</span></div>
               <div>${ic('smartphone', 16, 1.8)}<span>Wave, Orange Money &amp; ${esc(t('pay_cod'))} · FCFA (XOF)</span></div>
+              ${payStrip()}
               <div>${ic('shield', 16, 1.8)}<span>${esc(t('trust_4_t'))} — ${esc(t('trust_4_s'))}</span></div>
             </div>
           </div>
@@ -990,6 +993,7 @@
             <div class="summary-row"><span>${esc(t('delivery_fee'))}</span><strong>${esc(t('delivery_later'))}</strong></div>
             <div class="summary-row summary-total"><span>${esc(t('subtotal'))}</span><span>${esc(formatFCFA(cartSubtotal()))}</span></div>
             <a href="/checkout" data-nav="/checkout" class="btn btn-primary btn-block" style="margin-top:18px;">${esc(t('checkout_btn'))}</a>
+            ${payStrip()}
           </aside>
         </div>
       </div>`;
@@ -1256,13 +1260,17 @@
               </div>
               <p class="ok-sign">${esc(settingLoc('hours'))}</p>
             </div>
-            <div class="card-panel">
-              <div class="info-list">
-                <div class="info-item"><div class="info-icon">${ic('phone', 18, 1.8)}</div><div><strong style="font-size:0.88rem;">Téléphone / WhatsApp</strong><div class="muted" style="font-size:0.86rem;">${esc(state.settings.phone_display || '+221 77 000 00 00')}</div></div></div>
-                <div class="info-item"><div class="info-icon">${ic('mail', 18, 1.8)}</div><div><strong style="font-size:0.88rem;">Email</strong><div class="muted" style="font-size:0.86rem;">${esc(state.settings.email || 'contact@sidjong.sn')}</div></div></div>
-                <div class="info-item"><div class="info-icon">${ic('mapPin', 18, 1.8)}</div><div><strong style="font-size:0.88rem;">Adresse</strong><div class="muted" style="font-size:0.86rem;">${esc(settingLoc('address'))}</div></div></div>
-                <div class="info-item"><div class="info-icon">${ic('clock', 18, 1.8)}</div><div><strong style="font-size:0.88rem;">Horaires</strong><div class="muted" style="font-size:0.86rem;">${esc(settingLoc('hours'))}</div></div></div>
-              </div>
+            <div class="card-panel info-list">
+              ${[
+                ['phone', 'Téléphone / WhatsApp', state.settings.phone_display || '+221 77 000 00 00'],
+                ['mail', 'Email', state.settings.email || 'contact@sidjong.sn'],
+                ['mapPin', 'Adresse', settingLoc('address')],
+                ['clock', 'Horaires', settingLoc('hours')],
+              ].filter(([, , value]) => value).map(([icon, label, value]) => `
+                <div class="ok-field">
+                  <span class="ok-chip">${ic(icon, 22, 1.8)}</span>
+                  <span class="ok-text"><small>${label}</small><strong>${esc(value)}</strong></span>
+                </div>`).join('')}
             </div>
           </div>
 
