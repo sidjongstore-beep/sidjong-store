@@ -702,3 +702,13 @@ body[data-view="success"] main{padding:0}
 }
 .ok-chip.logo .pay-logo.pay-logo-cod{height:36px}
 @media (max-width:560px){.ok-chip.logo .pay-logo.pay-logo-cod{height:28px}}
+.pay-strip{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:18px;margin:14px 0}
+/* Phones hide the footer: keep only its payment logos, above the bottom bar */
+@media (max-width:720px){
+  .site-footer{display:block;background:none;margin:0 auto;padding:0 0 110px}
+  .site-footer .footer-col,.site-footer .footer-logo,.site-footer #footer-tagline,.site-footer .footer-bottom,.site-footer .footer-chip{display:none}
+  main{padding-bottom:0}
+  .site-footer .footer-grid{display:flex;justify-content:center}
+  .site-footer .footer-pay-chips{flex-wrap:nowrap;width:max-content;justify-content:center;margin:12px auto 0;padding:8px 14px;border-radius:999px;background:var(--dark)}
+  body[data-view="success"] .site-footer{display:none}
+}
