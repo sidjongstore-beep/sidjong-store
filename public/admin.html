@@ -11,24 +11,27 @@
   <!-- Login Screen -->
   <div class="login-screen" id="login-screen">
     <form class="login-card" id="login-form">
-      <div class="login-logo-box">
-        <img src="/assets/mark.png" alt="SIDJONG" />
+      <div class="login-top">
+        <span class="login-brand">SIDJONG</span>
+        <a href="/" class="login-store">Ver la tienda</a>
       </div>
-      <h1>Panel de Administración</h1>
-      <p>Acceso privado para gestionar productos, categorías, pedidos y ajustes de SIDJONG.</p>
-      <div class="field">
-        <label for="login-user">Usuario</label>
-        <input id="login-user" required autocomplete="username" placeholder="admin" />
+      <h1>Iniciar sesión</h1>
+      <div class="login-field">
+        <span class="login-chip"><span data-icon="user" data-size="20"></span></span>
+        <input id="login-user" required autocomplete="username" autocapitalize="none" placeholder="usuario" aria-label="Usuario" />
       </div>
-      <div class="field">
-        <label for="login-pass">Contraseña</label>
-        <input id="login-pass" type="password" required autocomplete="current-password" placeholder="••••••••" />
+      <div class="login-field">
+        <span class="login-chip"><span data-icon="key" data-size="20"></span></span>
+        <input id="login-pass" type="password" required autocomplete="current-password" placeholder="contraseña" aria-label="Contraseña" />
+        <button type="button" class="login-forgot" id="login-forgot" aria-controls="login-help" aria-expanded="false">La olvidé</button>
       </div>
-      <div id="login-error" class="hide" style="background:var(--red-soft);color:var(--red);padding:10px;border-radius:9px;font-size:0.84rem;font-weight:600;margin-bottom:12px;"></div>
-      <button type="submit" class="btn btn-primary" style="width:100%;padding:13px;">Entrar al panel</button>
-      <div style="text-align:center;margin-top:16px;">
-        <a href="/" style="font-size:0.84rem;color:var(--muted);text-decoration:none;font-weight:600;"><span data-icon="arrowLeft" data-size="15"></span> Volver a la tienda</a>
+      <div id="login-help" class="login-note hide">La contraseña no se recupera por correo. Pide a quien gestiona el alojamiento de la tienda que la restablezca.</div>
+      <div id="login-error" class="login-note login-error hide" role="alert"></div>
+      <div class="login-bottom">
+        <p>Acceso reservado al equipo de la tienda. Tras 5 intentos fallidos, se bloquea durante 15 minutos.</p>
+        <button type="submit" class="login-go" aria-label="Entrar al panel"><span data-icon="chevronRight" data-size="22"></span></button>
       </div>
+      <p class="login-sign">¡Buena jornada de ventas!</p>
     </form>
   </div>
 
