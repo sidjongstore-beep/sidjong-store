@@ -12,7 +12,33 @@ const ALLOWED_MIME_EXT = {
   'image/gif': '.gif',
 };
 
-const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
+const MAX_UPLOAD_BYTES = 4 * 1024 * 1024; // Vercel refuses requests over 4.5 MB
+const BUCKET = process.env.SUPABASE_BUCKET || 'uploads';
+
+async function storeInSupabase(filename, buffer, contentType) {
+  const base = process.env.SUPABASE_URL.replace(/\/+$/, '');
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY;
+  if (!key) throw new Error('SUPABASE_SERVICE_ROLE_KEY is not set');
+  const auth = { apikey: key, Authorization: `Bearer ${key}` };
+  const put = () =>
+    fetch(`${base}/storage/v1/object/${BUCKET}/${filename}`, {
+      method: 'POST',
+      headers: { ...auth, 'Content-Type': contentType, 'Cache-Control': 'max-age=31536000' },
+      body: buffer,
+    });
+  let res = await put();
+  if (!res.ok) {
+    // first upload: the public bucket may not exist yet
+    await fetch(`${base}/storage/v1/bucket`, {
+      method: 'POST',
+      headers: { ...auth, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: BUCKET, name: BUCKET, public: true }),
+    });
+    res = await put();
+  }
+  if (!res.ok) throw new Error(`Supabase Storage refused the image (${res.status})`);
+  return `${base}/storage/v1/object/public/${BUCKET}/${filename}`;
+}
 
 function detectImageExtension(buf) {
   if (!buf || buf.length < 12) return null;
@@ -56,12 +82,12 @@ function detectImageExtension(buf) {
   return null;
 }
 
-function saveImageBuffer(uploadsDir, buffer, declaredMime) {
+async function saveImageBuffer(uploadsDir, buffer, declaredMime) {
   if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
     throw new Error('Empty image payload');
   }
   if (buffer.length > MAX_UPLOAD_BYTES) {
-    throw new Error('Image exceeds 5 MB limit');
+    throw new Error('Image exceeds 4 MB limit');
   }
   const detectedExt = detectImageExtension(buffer);
   const declaredExt = declaredMime ? ALLOWED_MIME_EXT[declaredMime.toLowerCase()] : null;
@@ -72,8 +98,13 @@ function saveImageBuffer(uploadsDir, buffer, declaredMime) {
   if (declaredExt && declaredExt !== ext && !(declaredExt === '.jpg' && ext === '.jpg')) {
     // Allow minor mismatch only if magic bytes are valid image
   }
-  fs.mkdirSync(uploadsDir, { recursive: true });
   const filename = `img-${Date.now()}-${crypto.randomBytes(6).toString('hex')}${ext}`;
+  if (process.env.SUPABASE_URL) {
+    return storeInSupabase(filename, buffer, `image/${ext === '.jpg' ? 'jpeg' : ext.slice(1)}`);
+  }
+  if (process.env.VERCEL) throw new Error('SUPABASE_URL is not set: Vercel cannot keep uploaded files');
+  // without Supabase (on your own computer) photos go to uploads/
+  fs.mkdirSync(uploadsDir, { recursive: true });
   const fullPath = path.join(uploadsDir, filename);
   fs.writeFileSync(fullPath, buffer);
   return `/uploads/${filename}`;
