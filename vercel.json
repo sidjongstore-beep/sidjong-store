@@ -1,0 +1,18 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "",
+  "outputDirectory": "public",
+  "routes": [
+    { "src": "/api/(.*)", "dest": "/api/index" },
+    { "src": "/images/(.*)", "headers": { "Vary": "Accept" }, "continue": true },
+    {
+      "src": "/images/(.*)\\.png",
+      "has": [{ "type": "header", "key": "accept", "value": ".*image/webp.*" }],
+      "dest": "/images/$1.png.webp"
+    },
+    { "handle": "filesystem" },
+    { "src": "/admin/?", "dest": "/admin.html" },
+    { "src": "/[^.]*", "dest": "/index.html" }
+  ]
+}

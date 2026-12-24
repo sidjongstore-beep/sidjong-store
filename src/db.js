@@ -1,12 +1,10 @@
 'use strict';
 
-const fs = require('node:fs');
-const path = require('node:path');
-const { DatabaseSync } = require('node:sqlite');
+const { db } = require('./pg');
 const { hashPassword } = require('./auth');
 
-const DATA_DIR = path.join(__dirname, '..', 'data');
-const DB_PATH = path.join(DATA_DIR, 'sidjong.db');
+// Dates are kept as UTC text ("2026-12-24 09:45:00"), which is also Senegal's local time
+const NOW = "to_char(now() AT TIME ZONE 'utc', 'YYYY-MM-DD HH24:MI:SS')";
 
 function slugify(str) {
   return String(str || '')
@@ -18,31 +16,25 @@ function slugify(str) {
     .slice(0, 80) || 'item';
 }
 
-function initDatabase() {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const db = new DatabaseSync(DB_PATH);
-  db.exec('PRAGMA journal_mode = WAL;');
-  db.exec('PRAGMA foreign_keys = ON;');
-
-  db.exec(`
+const SCHEMA = `
     CREATE TABLE IF NOT EXISTS users (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
       username TEXT UNIQUE NOT NULL,
       password_hash TEXT NOT NULL,
       role TEXT NOT NULL DEFAULT 'admin',
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      created_at TEXT NOT NULL DEFAULT (${NOW})
     );
 
     CREATE TABLE IF NOT EXISTS sessions (
       token TEXT PRIMARY KEY,
       user_id INTEGER NOT NULL,
-      expires_at INTEGER NOT NULL,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      expires_at BIGINT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (${NOW}),
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     );
 
     CREATE TABLE IF NOT EXISTS categories (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
       name TEXT NOT NULL,
       name_es TEXT DEFAULT '',
       slug TEXT UNIQUE NOT NULL,
@@ -52,12 +44,12 @@ function initDatabase() {
       parent_id INTEGER DEFAULT NULL,
       sort_order INTEGER NOT NULL DEFAULT 0,
       is_active INTEGER NOT NULL DEFAULT 1,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      created_at TEXT NOT NULL DEFAULT (${NOW}),
       FOREIGN KEY (parent_id) REFERENCES categories(id) ON DELETE SET NULL
     );
 
     CREATE TABLE IF NOT EXISTS products (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
       name TEXT NOT NULL,
       name_es TEXT DEFAULT '',
       slug TEXT UNIQUE NOT NULL,
@@ -76,14 +68,14 @@ function initDatabase() {
       is_new INTEGER NOT NULL DEFAULT 0,
       is_offer INTEGER NOT NULL DEFAULT 0,
       is_active INTEGER NOT NULL DEFAULT 1,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      created_at TEXT NOT NULL DEFAULT (${NOW}),
+      updated_at TEXT NOT NULL DEFAULT (${NOW}),
       FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE SET NULL,
       FOREIGN KEY (subcategory_id) REFERENCES categories(id) ON DELETE SET NULL
     );
 
     CREATE TABLE IF NOT EXISTS delivery_zones (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
       name TEXT NOT NULL,
       name_es TEXT DEFAULT '',
       areas TEXT DEFAULT '',
@@ -96,7 +88,7 @@ function initDatabase() {
     );
 
     CREATE TABLE IF NOT EXISTS orders (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
       order_number TEXT UNIQUE NOT NULL,
       customer_name TEXT NOT NULL,
       customer_phone TEXT NOT NULL,
@@ -114,38 +106,71 @@ function initDatabase() {
       delivery_fee_xof INTEGER NOT NULL DEFAULT 0,
       total_xof INTEGER NOT NULL DEFAULT 0,
       items_json TEXT NOT NULL DEFAULT '[]',
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      created_at TEXT NOT NULL DEFAULT (${NOW}),
+      updated_at TEXT NOT NULL DEFAULT (${NOW}),
       FOREIGN KEY (zone_id) REFERENCES delivery_zones(id) ON DELETE SET NULL
     );
 
     CREATE TABLE IF NOT EXISTS contact_messages (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
       name TEXT NOT NULL,
       phone TEXT DEFAULT '',
       email TEXT DEFAULT '',
       subject TEXT DEFAULT '',
       message TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'new',
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      created_at TEXT NOT NULL DEFAULT (${NOW})
     );
 
     CREATE TABLE IF NOT EXISTS settings (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL DEFAULT ''
     );
-  `);
 
-  seedIfEmpty(db);
-  return db;
+    CREATE TABLE IF NOT EXISTS login_attempts (
+      address TEXT PRIMARY KEY,
+      count INTEGER NOT NULL DEFAULT 0,
+      until BIGINT NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS sidjong_meta (version INTEGER NOT NULL);
+`;
+
+// Supabase publishes the "public" schema through its own web API. Row level security
+// with no policies closes that door; this server connects as owner and is not affected.
+const LOCK_DOWN = ['users', 'sessions', 'categories', 'products', 'delivery_zones', 'orders', 'contact_messages', 'settings', 'login_attempts', 'sidjong_meta']
+  .map((t) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY;`)
+  .join('\n');
+
+let ready;
+
+// Creates the tables and starting data the first time the store runs
+function initDatabase() {
+  ready ||= (async () => {
+    const exists = async (q) => (await q.prepare("SELECT to_regclass('public.sidjong_meta') IS NOT NULL AS ok").get()).ok;
+    if (await exists(db)) return;
+    await db.tx(async (t) => {
+      await t.exec('SELECT pg_advisory_xact_lock(727001)');
+      if (await exists(t)) return;
+      await t.exec(SCHEMA);
+      await t.exec(LOCK_DOWN);
+      await seedIfEmpty(t);
+      await t.exec('INSERT INTO sidjong_meta (version) VALUES (1)');
+    });
+  })().catch((err) => {
+    ready = undefined; // try again on the next request
+    throw err;
+  });
+  return ready;
 }
 
-function seedIfEmpty(db) {
+async function seedIfEmpty(db) {
   // Default admin user
-  const userCount = db.prepare('SELECT COUNT(*) AS cnt FROM users').get().cnt;
+  const userCount = (await db.prepare('SELECT COUNT(*) AS cnt FROM users').get()).cnt;
   if (userCount === 0) {
-    const defaultPass = process.env.SIDJONG_ADMIN_PASSWORD || 'Sidjong2026!';
-    db.prepare('INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)').run(
+    const defaultPass = process.env.SIDJONG_ADMIN_PASSWORD || '';
+    if (defaultPass.length < 8) throw new Error('Set SIDJONG_ADMIN_PASSWORD (8 characters or more) before the first start');
+    await db.prepare('INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)').run(
       'admin',
       hashPassword(defaultPass),
       'admin'
@@ -184,20 +209,22 @@ function seedIfEmpty(db) {
     currency: 'FCFA',
   };
 
-  const upsertSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
+  const upsertSetting = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING');
   for (const [key, value] of Object.entries(defaultSettings)) {
-    upsertSetting.run(key, String(value));
+    await upsertSetting.run(key, String(value));
   }
 
   // Seed categories if empty
-  const catCount = db.prepare('SELECT COUNT(*) AS cnt FROM categories').get().cnt;
+  const catCount = (await db.prepare('SELECT COUNT(*) AS cnt FROM categories').get()).cnt;
   if (catCount === 0) {
-    const insCat = db.prepare(`
+    const catInsert = db.prepare(`
       INSERT INTO categories (name, name_es, slug, description, description_es, image_url, parent_id, sort_order, is_active)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+      RETURNING id
     `);
+    const insCat = async (...values) => (await catInsert.run(...values)).lastInsertRowid;
 
-    const cMobile = insCat.run(
+    const cMobile = await insCat(
       'Accessoires Mobiles',
       'Accesorios para móviles',
       'accessoires-mobiles',
@@ -206,9 +233,9 @@ function seedIfEmpty(db) {
       '/images/cat-mobile.png',
       null,
       1
-    ).lastInsertRowid;
+    );
 
-    const cInfo = insCat.run(
+    const cInfo = await insCat(
       'Informatique',
       'Ordenadores e informática',
       'informatique',
@@ -217,9 +244,9 @@ function seedIfEmpty(db) {
       '/images/cat-computers.png',
       null,
       2
-    ).lastInsertRowid;
+    );
 
-    const cHome = insCat.run(
+    const cHome = await insCat(
       'Maison & Cuisine',
       'Hogar y cocina',
       'maison-cuisine',
@@ -228,9 +255,9 @@ function seedIfEmpty(db) {
       '/images/cat-home.png',
       null,
       3
-    ).lastInsertRowid;
+    );
 
-    const cOthers = insCat.run(
+    const cOthers = await insCat(
       'Autres Produits',
       'Otros productos',
       'autres-produits',
@@ -239,18 +266,18 @@ function seedIfEmpty(db) {
       '/images/cat-others.png',
       null,
       4
-    ).lastInsertRowid;
+    );
 
     // Subcategories
-    const sCoques = insCat.run('Coques & Protection', 'Fundas y protección', 'coques-protection', '', '', '', cMobile, 1).lastInsertRowid;
-    const sChargeurs = insCat.run('Chargeurs & Câbles', 'Cargadores y cables', 'chargeurs-cables', '', '', '', cMobile, 2).lastInsertRowid;
-    const sAudio = insCat.run('Audio & Écouteurs', 'Audio y auriculares', 'audio-ecouteurs', '', '', '', cMobile, 3).lastInsertRowid;
-    const sBatteries = insCat.run('Batteries Externes', 'Baterías externas', 'batteries-externes', '', '', '', cMobile, 4).lastInsertRowid;
-    const sClaviers = insCat.run('Claviers & Souris', 'Teclados y ratones', 'claviers-souris', '', '', '', cInfo, 1).lastInsertRowid;
-    const sHubs = insCat.run('Hubs & Adaptateurs', 'Hubs y adaptadores', 'hubs-adaptateurs', '', '', '', cInfo, 2).lastInsertRowid;
-    const sStockage = insCat.run('Stockage & Clés USB', 'Almacenamiento USB', 'stockage-usb', '', '', '', cInfo, 3).lastInsertRowid;
-    const sCuisine = insCat.run('Cuisine pratique', 'Cocina práctica', 'cuisine-pratique', '', '', '', cHome, 1).lastInsertRowid;
-    const sEnceintes = insCat.run('Enceintes & Lifestyle', 'Altavoces y lifestyle', 'enceintes-lifestyle', '', '', '', cOthers, 1).lastInsertRowid;
+    const sCoques = await insCat('Coques & Protection', 'Fundas y protección', 'coques-protection', '', '', '', cMobile, 1);
+    const sChargeurs = await insCat('Chargeurs & Câbles', 'Cargadores y cables', 'chargeurs-cables', '', '', '', cMobile, 2);
+    const sAudio = await insCat('Audio & Écouteurs', 'Audio y auriculares', 'audio-ecouteurs', '', '', '', cMobile, 3);
+    const sBatteries = await insCat('Batteries Externes', 'Baterías externas', 'batteries-externes', '', '', '', cMobile, 4);
+    const sClaviers = await insCat('Claviers & Souris', 'Teclados y ratones', 'claviers-souris', '', '', '', cInfo, 1);
+    const sHubs = await insCat('Hubs & Adaptateurs', 'Hubs y adaptadores', 'hubs-adaptateurs', '', '', '', cInfo, 2);
+    const sStockage = await insCat('Stockage & Clés USB', 'Almacenamiento USB', 'stockage-usb', '', '', '', cInfo, 3);
+    const sCuisine = await insCat('Cuisine pratique', 'Cocina práctica', 'cuisine-pratique', '', '', '', cHome, 1);
+    const sEnceintes = await insCat('Enceintes & Lifestyle', 'Altavoces y lifestyle', 'enceintes-lifestyle', '', '', '', cOthers, 1);
 
     // Seed Products with realistic Senegal FCFA (XOF) prices
     const insProd = db.prepare(`
@@ -513,7 +540,7 @@ function seedIfEmpty(db) {
     ];
 
     for (const p of products) {
-      insProd.run(
+      await insProd.run(
         p.name,
         p.name_es,
         p.slug,
@@ -536,13 +563,13 @@ function seedIfEmpty(db) {
   }
 
   // Delivery zones in Senegal
-  const zoneCount = db.prepare('SELECT COUNT(*) AS cnt FROM delivery_zones').get().cnt;
+  const zoneCount = (await db.prepare('SELECT COUNT(*) AS cnt FROM delivery_zones').get()).cnt;
   if (zoneCount === 0) {
     const insZone = db.prepare(`
       INSERT INTO delivery_zones (name, name_es, areas, fee_xof, free_above_xof, estimated_time, estimated_time_es, sort_order, is_active)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
     `);
-    insZone.run(
+    await insZone.run(
       'Dakar Centre',
       'Dakar Centro',
       'Plateau, Médina, Fann, Point E, Fass, Colobane, Gueule Tapée',
@@ -552,7 +579,7 @@ function seedIfEmpty(db) {
       '2h a 4h (mismo día)',
       1
     );
-    insZone.run(
+    await insZone.run(
       'Dakar Nord & Almadies',
       'Dakar Norte y Almadies',
       'Almadies, Ngor, Yoff, Ouakam, Mermoz, Sacré-Cœur, Liberté, Parcelles Assainies',
@@ -562,7 +589,7 @@ function seedIfEmpty(db) {
       'Mismo día (3h a 6h)',
       2
     );
-    insZone.run(
+    await insZone.run(
       'Banlieue & Rufisque',
       'Suburbios y Rufisque',
       'Pikine, Guédiawaye, Thiaroye, Mbao, Keur Massar, Rufisque, Bargny',
@@ -572,7 +599,7 @@ function seedIfEmpty(db) {
       '24h laborables',
       3
     );
-    insZone.run(
+    await insZone.run(
       'Thiès, Mbour & Saly',
       'Thiès, Mbour y Saly',
       'Diamniadio, Thiès, Mbour, Saly, Somone, Popenguine, Tivaouane',
@@ -582,7 +609,7 @@ function seedIfEmpty(db) {
       '24h a 48h',
       4
     );
-    insZone.run(
+    await insZone.run(
       'Autres régions du Sénégal',
       'Otras regiones de Senegal',
       'Saint-Louis, Touba, Kaolack, Ziguinchor, Louga, Diourbel, Tambacounda, Kolda',
@@ -593,66 +620,11 @@ function seedIfEmpty(db) {
       5
     );
   }
-
-  // Sample orders for immediate admin demo
-  const orderCount = db.prepare('SELECT COUNT(*) AS cnt FROM orders').get().cnt;
-  if (orderCount === 0) {
-    const insOrder = db.prepare(`
-      INSERT INTO orders (
-        order_number, customer_name, customer_phone, customer_email,
-        zone_id, zone_name, address, city, notes,
-        payment_method, payment_status, payment_ref, order_status,
-        subtotal_xof, delivery_fee_xof, total_xof, items_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-    insOrder.run(
-      'SDJ-2026-1001',
-      'Moussa Diop',
-      '+221 77 412 88 90',
-      'moussa.diop@example.sn',
-      2,
-      'Dakar Nord & Almadies',
-      'Route des Almadies, immeuble Teranga, 2e étage',
-      'Dakar',
-      'Appeler 15 min avant livraison svp.',
-      'wave',
-      'paid',
-      'WV-883421',
-      'confirmed',
-      34400,
-      2000,
-      36400,
-      JSON.stringify([
-        { product_id: 1, name: 'Chargeur Rapide GaN 65W + Câble USB-C', price_xof: 14500, qty: 1, image_url: '/images/prod-charger-gan.png' },
-        { product_id: 10, name: 'Enceinte Bluetooth Étanche Nomad Bass', price_xof: 17500, qty: 1, image_url: '/images/prod-speaker.png' },
-      ])
-    );
-    insOrder.run(
-      'SDJ-2026-1002',
-      'Fatou Ndiaye',
-      '+221 76 530 14 22',
-      '',
-      1,
-      'Dakar Centre',
-      'Point E, Rue de Kaolack près de la pharmacie',
-      'Dakar',
-      'Disponible après 14h.',
-      'cod',
-      'pending',
-      '',
-      'pending',
-      13900,
-      1500,
-      15400,
-      JSON.stringify([
-        { product_id: 8, name: 'Mini Blender Portable Rechargeable USB-C', price_xof: 13900, qty: 1, image_url: '/images/prod-blender.png' },
-      ])
-    );
-  }
 }
 
 module.exports = {
+  db,
   initDatabase,
   slugify,
-  DB_PATH,
+  NOW,
 };

@@ -6,7 +6,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { URL } = require('node:url');
 
-const { initDatabase, slugify } = require('./src/db');
+const { db, initDatabase, slugify, NOW } = require('./src/db');
 const {
   SESSION_TTL_MS,
   hashPassword,
@@ -27,16 +27,6 @@ const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const UPLOADS_DIR = path.join(__dirname, 'uploads');
-
-fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-const db = initDatabase();
-
-// Clean expired sessions periodically
-function cleanupSessions() {
-  db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
-}
-cleanupSessions();
-setInterval(cleanupSessions, 60 * 60 * 1000).unref();
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -74,6 +64,11 @@ function sendError(res, status, message) {
 }
 
 function readBody(req, maxBytes = 8 * 1024 * 1024) {
+  // Vercel's request helpers may already have read the body
+  if (process.env.VERCEL && req.body !== undefined) {
+    const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.from(typeof req.body === 'string' ? req.body : JSON.stringify(req.body));
+    return raw.length > maxBytes ? Promise.reject(new Error('Payload too large')) : Promise.resolve(raw);
+  }
   return new Promise((resolve, reject) => {
     const chunks = [];
     let total = 0;
@@ -101,24 +96,23 @@ async function readJson(req) {
   }
 }
 
-// Login throttle: 5 failures from one address locks it for 15 minutes (kept in memory)
+// Login throttle: 5 failures from one address locks it for 15 minutes (stored in the database)
 const LOGIN_MAX_FAILS = 5;
 const LOGIN_LOCK_MS = 15 * 60 * 1000;
-const loginFails = new Map();
 
 function clientAddress(req) {
   // X-Forwarded-For can be forged, so it is read only behind a proxy you control
-  if (process.env.TRUST_PROXY === '1') {
+  if (process.env.TRUST_PROXY === '1' || process.env.VERCEL) {
     const forwarded = String(req.headers['x-forwarded-for'] || '').split(',').pop().trim();
     if (forwarded) return forwarded;
   }
   return req.socket.remoteAddress || 'unknown';
 }
 
-function getAuthUser(req) {
+async function getAuthUser(req) {
   const token = getSessionTokenFromRequest(req);
   if (!token) return null;
-  const row = db
+  const row = await db
     .prepare(`
       SELECT u.id, u.username, u.role, s.expires_at, s.token
       FROM sessions s
@@ -128,7 +122,7 @@ function getAuthUser(req) {
     .get(token);
   if (!row) return null;
   if (row.expires_at < Date.now()) {
-    db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+    await db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
     return null;
   }
   return row;
@@ -145,12 +139,12 @@ function checkSameOrigin(req) {
   }
 }
 
-function requireAdmin(req, res) {
+async function requireAdmin(req, res) {
   if (!['GET', 'HEAD'].includes(req.method) && !checkSameOrigin(req)) {
     sendError(res, 403, 'Invalid request origin');
     return null;
   }
-  const user = getAuthUser(req);
+  const user = await getAuthUser(req);
   if (!user) {
     sendError(res, 401, 'Authentication required');
     return null;
@@ -225,30 +219,30 @@ function formatOrder(row) {
   };
 }
 
-function getSettingsMap() {
-  const rows = db.prepare('SELECT key, value FROM settings').all();
+async function getSettingsMap() {
+  const rows = await db.prepare('SELECT key, value FROM settings').all();
   const map = {};
   for (const r of rows) map[r.key] = r.value;
   return map;
 }
 
-function makeUniqueSlug(table, baseText, excludeId = null) {
+async function makeUniqueSlug(table, baseText, excludeId = null) {
   const base = slugify(baseText);
   let candidate = base;
   let counter = 2;
   while (true) {
     const existing = excludeId
-      ? db.prepare(`SELECT id FROM ${table} WHERE slug = ? AND id != ?`).get(candidate, excludeId)
-      : db.prepare(`SELECT id FROM ${table} WHERE slug = ?`).get(candidate);
+      ? await db.prepare(`SELECT id FROM ${table} WHERE slug = ? AND id != ?`).get(candidate, excludeId)
+      : await db.prepare(`SELECT id FROM ${table} WHERE slug = ?`).get(candidate);
     if (!existing) return candidate;
     candidate = `${base}-${counter++}`;
   }
 }
 
-function generateOrderNumber() {
+async function generateOrderNumber(t) {
   const year = new Date().getFullYear();
   const rand = crypto.randomInt(1000, 9999);
-  const count = db.prepare('SELECT COUNT(*) AS cnt FROM orders').get().cnt + 1001;
+  const count = (await t.prepare('SELECT COUNT(*) AS cnt FROM orders').get()).cnt + 1001;
   return `SDJ-${year}-${count}-${rand}`.slice(0, 22);
 }
 
@@ -280,11 +274,13 @@ function serveFileSafe(res, baseDir, relPath, accept = '') {
   return true;
 }
 
-const server = http.createServer(async (req, res) => {
+async function handler(req, res) {
   try {
     const urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     const pathname = urlObj.pathname;
     const method = req.method;
+
+    if (pathname.startsWith('/api/') && pathname !== '/api/health') await initDatabase();
 
     // ─── PUBLIC API ──────────────────────────────────────────────
     if (pathname === '/api/health' && method === 'GET') {
@@ -292,8 +288,8 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/storefront' && method === 'GET') {
-      const settings = getSettingsMap();
-      const categories = db
+      const settings = await getSettingsMap();
+      const categories = (await db
         .prepare(`
           SELECT c.*,
             (SELECT COUNT(*) FROM products p WHERE (p.category_id = c.id OR p.subcategory_id = c.id) AND p.is_active = 1) AS product_count
@@ -301,19 +297,19 @@ const server = http.createServer(async (req, res) => {
           WHERE c.is_active = 1
           ORDER BY c.parent_id IS NOT NULL, c.sort_order ASC, c.id ASC
         `)
-        .all()
+        .all())
         .map((c) => ({ ...c, is_active: Boolean(c.is_active) }));
 
-      const zones = db
+      const zones = (await db
         .prepare('SELECT * FROM delivery_zones WHERE is_active = 1 ORDER BY sort_order ASC, id ASC')
-        .all()
+        .all())
         .map((z) => ({ ...z, is_active: Boolean(z.is_active) }));
 
       return sendJson(res, 200, { settings, categories, delivery_zones: zones });
     }
 
     if (pathname === '/api/categories' && method === 'GET') {
-      const rows = db
+      const rows = (await db
         .prepare(`
           SELECT c.*,
             (SELECT COUNT(*) FROM products p WHERE (p.category_id = c.id OR p.subcategory_id = c.id) AND p.is_active = 1) AS product_count
@@ -321,7 +317,7 @@ const server = http.createServer(async (req, res) => {
           WHERE c.is_active = 1
           ORDER BY c.parent_id IS NOT NULL, c.sort_order ASC, c.id ASC
         `)
-        .all()
+        .all())
         .map((c) => ({ ...c, is_active: Boolean(c.is_active) }));
       return sendJson(res, 200, { categories: rows });
     }
@@ -348,7 +344,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (q) {
         const like = `%${q}%`;
-        where.push('(p.name LIKE ? OR p.name_es LIKE ? OR p.description LIKE ? OR p.sku LIKE ? OR c.name LIKE ?)');
+        where.push('(p.name ILIKE ? OR p.name_es ILIKE ? OR p.description ILIKE ? OR p.sku ILIKE ? OR c.name ILIKE ?)');
         params.push(like, like, like, like, like);
       }
       if (filter === 'featured') where.push('p.is_featured = 1');
@@ -370,7 +366,7 @@ const server = http.createServer(async (req, res) => {
       else if (sort === 'newest') orderBy = 'p.is_new DESC, p.created_at DESC, p.id DESC';
       else if (sort === 'name') orderBy = 'p.name ASC';
 
-      const rows = db
+      const rows = await db
         .prepare(`
           SELECT p.*,
                  c.name AS category_name, c.name_es AS category_name_es, c.slug AS category_slug,
@@ -389,7 +385,7 @@ const server = http.createServer(async (req, res) => {
     const prodMatch = pathname.match(/^\/api\/products\/([^/]+)$/);
     if (prodMatch && method === 'GET') {
       const key = decodeURIComponent(prodMatch[1]);
-      const row = db
+      const row = await db
         .prepare(`
           SELECT p.*,
                  c.name AS category_name, c.name_es AS category_name_es, c.slug AS category_slug,
@@ -402,7 +398,7 @@ const server = http.createServer(async (req, res) => {
         `)
         .get(key, key);
       if (!row) return sendError(res, 404, 'Product not found');
-      const relatedRows = db
+      const relatedRows = await db
         .prepare(`
           SELECT p.*,
                  c.name AS category_name, c.name_es AS category_name_es, c.slug AS category_slug,
@@ -441,20 +437,20 @@ const server = http.createServer(async (req, res) => {
       if (!VALID_PAYMENT_METHODS.has(paymentMethod)) return sendError(res, 400, 'Invalid payment method');
       if (!rawItems.length) return sendError(res, 400, 'Cart is empty');
 
-      const zone = db.prepare('SELECT * FROM delivery_zones WHERE id = ? AND is_active = 1').get(zoneId);
+      const zone = await db.prepare('SELECT * FROM delivery_zones WHERE id = ? AND is_active = 1').get(zoneId || 0);
       if (!zone) return sendError(res, 400, 'Please select a valid delivery zone in Senegal');
 
       // Recalculate totals strictly server-side inside transaction
       let orderResult;
       try {
-        db.exec('BEGIN IMMEDIATE;');
+        orderResult = await db.tx(async (t) => {
         const verifiedItems = [];
         let subtotal = 0;
 
         for (const item of rawItems) {
-          const pid = Number(item.product_id || item.id);
-          const qty = Math.max(1, Math.min(99, Math.floor(Number(item.qty || 1))));
-          const prod = db.prepare('SELECT * FROM products WHERE id = ? AND is_active = 1').get(pid);
+          const pid = Number(item.product_id || item.id) || 0;
+          const qty = Math.max(1, Math.min(99, Math.floor(Number(item.qty || 1)) || 1));
+          const prod = await t.prepare('SELECT * FROM products WHERE id = ? AND is_active = 1').get(pid);
           if (!prod) throw new Error('One of the products in your cart is no longer available.');
           if (prod.stock < qty) throw new Error(`Insufficient stock for "${prod.name}". Available: ${prod.stock}.`);
 
@@ -468,15 +464,18 @@ const server = http.createServer(async (req, res) => {
             image_url: prod.image_url,
           });
 
-          db.prepare("UPDATE products SET stock = stock - ?, updated_at = datetime('now') WHERE id = ?").run(qty, prod.id);
+          const taken = await t
+            .prepare(`UPDATE products SET stock = stock - ?, updated_at = ${NOW} WHERE id = ? AND stock >= ?`)
+            .run(qty, prod.id, qty);
+          if (!taken.changes) throw new Error(`Insufficient stock for "${prod.name}".`);
         }
 
         const deliveryFee =
           zone.free_above_xof && subtotal >= zone.free_above_xof ? 0 : zone.fee_xof;
         const total = subtotal + deliveryFee;
-        const orderNumber = generateOrderNumber();
+        const orderNumber = await generateOrderNumber(t);
 
-        const info = db
+        const info = await t
           .prepare(`
             INSERT INTO orders (
               order_number, customer_name, customer_phone, customer_email,
@@ -484,6 +483,7 @@ const server = http.createServer(async (req, res) => {
               payment_method, payment_status, payment_ref, order_status,
               subtotal_xof, delivery_fee_xof, total_xof, items_json
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, 'pending', ?, ?, ?, ?)
+            RETURNING id
           `)
           .run(
             orderNumber,
@@ -503,17 +503,13 @@ const server = http.createServer(async (req, res) => {
             JSON.stringify(verifiedItems)
           );
 
-        db.exec('COMMIT;');
-        const created = db.prepare('SELECT * FROM orders WHERE id = ?').get(info.lastInsertRowid);
-        orderResult = formatOrder(created);
+          return formatOrder(await t.prepare('SELECT * FROM orders WHERE id = ?').get(info.lastInsertRowid));
+        });
       } catch (err) {
-        try {
-          db.exec('ROLLBACK;');
-        } catch {}
         return sendError(res, 400, err.message || 'Could not create order');
       }
 
-      const settings = getSettingsMap();
+      const settings = await getSettingsMap();
       return sendJson(res, 201, {
         order: orderResult,
         payment_info: {
@@ -535,8 +531,8 @@ const server = http.createServer(async (req, res) => {
       const message = String(body.message || '').trim();
       if (!name || !message) return sendError(res, 400, 'Name and message are required');
 
-      const info = db
-        .prepare('INSERT INTO contact_messages (name, phone, email, subject, message) VALUES (?, ?, ?, ?, ?)')
+      const info = await db
+        .prepare('INSERT INTO contact_messages (name, phone, email, subject, message) VALUES (?, ?, ?, ?, ?) RETURNING id')
         .run(name, phone, email, subject, message);
 
       return sendJson(res, 201, { ok: true, id: Number(info.lastInsertRowid) });
@@ -548,23 +544,27 @@ const server = http.createServer(async (req, res) => {
       const username = String(body.username || '').trim();
       const password = String(body.password || '');
       const address = clientAddress(req);
-      let attempts = loginFails.get(address);
+      let attempts = await db.prepare('SELECT count, until FROM login_attempts WHERE address = ?').get(address);
       if (attempts && attempts.until < Date.now()) {
-        loginFails.delete(address);
+        await db.prepare('DELETE FROM login_attempts WHERE address = ?').run(address);
         attempts = undefined;
       }
       if (attempts && attempts.count >= LOGIN_MAX_FAILS) {
         return sendError(res, 429, 'Too many attempts. Try again in 15 minutes.');
       }
-      const user = db.prepare('SELECT * FROM users WHERE username = ?').get(username);
+      const user = await db.prepare('SELECT * FROM users WHERE username = ?').get(username);
       if (!user || !verifyPassword(password, user.password_hash)) {
-        loginFails.set(address, { count: (attempts?.count || 0) + 1, until: Date.now() + LOGIN_LOCK_MS });
+        await db.prepare(`
+          INSERT INTO login_attempts (address, count, until) VALUES (?, 1, ?)
+          ON CONFLICT (address) DO UPDATE SET count = login_attempts.count + 1, until = excluded.until
+        `).run(address, Date.now() + LOGIN_LOCK_MS);
         return sendError(res, 401, 'Invalid credentials');
       }
-      loginFails.delete(address);
+      await db.prepare('DELETE FROM login_attempts WHERE address = ?').run(address);
+      await db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
       const token = generateSessionToken();
       const expiresAt = Date.now() + SESSION_TTL_MS;
-      db.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)').run(token, user.id, expiresAt);
+      await db.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)').run(token, user.id, expiresAt);
       const isHttps = req.headers['x-forwarded-proto'] === 'https';
       return sendJson(
         res,
@@ -576,48 +576,48 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/auth/logout' && method === 'POST') {
       const token = getSessionTokenFromRequest(req);
-      if (token) db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+      if (token) await db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
       return sendJson(res, 200, { ok: true }, { 'Set-Cookie': clearSessionCookie() });
     }
 
     if (pathname === '/api/auth/me' && method === 'GET') {
-      const user = getAuthUser(req);
+      const user = await getAuthUser(req);
       if (!user) return sendError(res, 401, 'Not authenticated');
       return sendJson(res, 200, { user: { id: user.id, username: user.username, role: user.role } });
     }
 
     if (pathname === '/api/auth/password' && method === 'POST') {
-      const admin = requireAdmin(req, res);
+      const admin = await requireAdmin(req, res);
       if (!admin) return;
       const body = await readJson(req);
       const currentPassword = String(body.current_password || '');
       const newPassword = String(body.new_password || '');
       if (newPassword.length < 8) return sendError(res, 400, 'New password must be at least 8 characters');
-      const userRow = db.prepare('SELECT * FROM users WHERE id = ?').get(admin.id);
+      const userRow = await db.prepare('SELECT * FROM users WHERE id = ?').get(admin.id);
       if (!userRow || !verifyPassword(currentPassword, userRow.password_hash)) {
         return sendError(res, 400, 'Current password is incorrect');
       }
-      db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(newPassword), admin.id);
+      await db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(newPassword), admin.id);
       return sendJson(res, 200, { ok: true });
     }
 
     // ─── ADMIN API ───────────────────────────────────────────────
     if (pathname === '/api/admin/dashboard' && method === 'GET') {
-      const admin = requireAdmin(req, res);
+      const admin = await requireAdmin(req, res);
       if (!admin) return;
       const stats = {
-        total_products: db.prepare('SELECT COUNT(*) AS cnt FROM products').get().cnt,
-        active_products: db.prepare('SELECT COUNT(*) AS cnt FROM products WHERE is_active = 1').get().cnt,
-        low_stock_products: db.prepare('SELECT COUNT(*) AS cnt FROM products WHERE is_active = 1 AND stock <= 5').get().cnt,
-        total_categories: db.prepare('SELECT COUNT(*) AS cnt FROM categories WHERE parent_id IS NULL').get().cnt,
-        total_subcategories: db.prepare('SELECT COUNT(*) AS cnt FROM categories WHERE parent_id IS NOT NULL').get().cnt,
-        total_orders: db.prepare('SELECT COUNT(*) AS cnt FROM orders').get().cnt,
-        pending_orders: db.prepare("SELECT COUNT(*) AS cnt FROM orders WHERE order_status = 'pending'").get().cnt,
-        revenue_xof: db.prepare("SELECT COALESCE(SUM(total_xof), 0) AS total FROM orders WHERE order_status != 'cancelled'").get().total,
-        unread_messages: db.prepare("SELECT COUNT(*) AS cnt FROM contact_messages WHERE status = 'new'").get().cnt,
+        total_products: (await db.prepare('SELECT COUNT(*) AS cnt FROM products').get()).cnt,
+        active_products: (await db.prepare('SELECT COUNT(*) AS cnt FROM products WHERE is_active = 1').get()).cnt,
+        low_stock_products: (await db.prepare('SELECT COUNT(*) AS cnt FROM products WHERE is_active = 1 AND stock <= 5').get()).cnt,
+        total_categories: (await db.prepare('SELECT COUNT(*) AS cnt FROM categories WHERE parent_id IS NULL').get()).cnt,
+        total_subcategories: (await db.prepare('SELECT COUNT(*) AS cnt FROM categories WHERE parent_id IS NOT NULL').get()).cnt,
+        total_orders: (await db.prepare('SELECT COUNT(*) AS cnt FROM orders').get()).cnt,
+        pending_orders: (await db.prepare("SELECT COUNT(*) AS cnt FROM orders WHERE order_status = 'pending'").get()).cnt,
+        revenue_xof: (await db.prepare("SELECT COALESCE(SUM(total_xof), 0) AS total FROM orders WHERE order_status != 'cancelled'").get()).total,
+        unread_messages: (await db.prepare("SELECT COUNT(*) AS cnt FROM contact_messages WHERE status = 'new'").get()).cnt,
       };
-      const recentOrders = db.prepare('SELECT * FROM orders ORDER BY id DESC LIMIT 6').all().map(formatOrder);
-      const lowStock = db
+      const recentOrders = (await db.prepare('SELECT * FROM orders ORDER BY id DESC LIMIT 6').all()).map(formatOrder);
+      const lowStock = (await db
         .prepare(`
           SELECT p.*, c.name AS category_name, c.name_es AS category_name_es, c.slug AS category_slug
           FROM products p
@@ -626,27 +626,27 @@ const server = http.createServer(async (req, res) => {
           ORDER BY p.stock ASC
           LIMIT 6
         `)
-        .all()
+        .all())
         .map(formatProduct);
 
-      const today = db
+      const today = await db
         .prepare(`
           SELECT COUNT(*) AS orders,
                  COALESCE(SUM(CASE WHEN order_status != 'cancelled' THEN total_xof END), 0) AS sales_xof
-          FROM orders WHERE date(created_at) = date('now')
+          FROM orders WHERE left(created_at, 10) = left(${NOW}, 10)
         `)
         .get();
 
       // Order dates are stored in UTC, which is also Senegal's local time
-      const perDay = db.prepare("SELECT COUNT(*) AS cnt FROM orders WHERE date(created_at) = ? AND order_status != 'cancelled'");
+      const perDay = db.prepare("SELECT COUNT(*) AS cnt FROM orders WHERE left(created_at, 10) = ? AND order_status != 'cancelled'");
       const daily = [];
       for (let back = 9; back >= 0; back--) {
         const date = new Date(Date.now() - back * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-        daily.push({ date, orders: perDay.get(date).cnt });
+        daily.push({ date, orders: (await perDay.get(date)).cnt });
       }
 
-      const validOrders = db.prepare("SELECT order_status, payment_method, items_json FROM orders WHERE order_status != 'cancelled'").all();
-      const productCategory = new Map(db.prepare('SELECT id, category_id FROM products').all().map((p) => [p.id, p.category_id]));
+      const validOrders = await db.prepare("SELECT order_status, payment_method, items_json FROM orders WHERE order_status != 'cancelled'").all();
+      const productCategory = new Map((await db.prepare('SELECT id, category_id FROM products').all()).map((p) => [p.id, p.category_id]));
       const units = new Map();
       const payments = { wave: 0, orange_money: 0, cod: 0 };
       for (const order of validOrders) {
@@ -656,9 +656,9 @@ const server = http.createServer(async (req, res) => {
           if (categoryId) units.set(categoryId, (units.get(categoryId) || 0) + Number(item.qty || 0));
         }
       }
-      const categorySales = db
+      const categorySales = (await db
         .prepare('SELECT id, name, name_es FROM categories WHERE parent_id IS NULL ORDER BY sort_order ASC, id ASC')
-        .all()
+        .all())
         .map((c) => ({ name: c.name_es || c.name, units: units.get(c.id) || 0 }))
         .sort((a, b) => b.units - a.units)
         .slice(0, 4);
@@ -678,7 +678,7 @@ const server = http.createServer(async (req, res) => {
 
     // Admin upload image
     if (pathname === '/api/admin/upload' && method === 'POST') {
-      const admin = requireAdmin(req, res);
+      const admin = await requireAdmin(req, res);
       if (!admin) return;
       const contentType = req.headers['content-type'] || '';
       try {
@@ -686,10 +686,10 @@ const server = http.createServer(async (req, res) => {
         if (contentType.includes('multipart/form-data')) {
           const raw = await readBody(req, MAX_UPLOAD_BYTES + 1024 * 1024);
           const { buffer, mime } = parseMultipartSingleFile(raw, contentType);
-          imageUrl = saveImageBuffer(UPLOADS_DIR, buffer, mime);
+          imageUrl = await saveImageBuffer(UPLOADS_DIR, buffer, mime);
         } else {
           const body = await readJson(req);
-          imageUrl = saveBase64DataUrl(UPLOADS_DIR, body.data_url);
+          imageUrl = await saveBase64DataUrl(UPLOADS_DIR, body.data_url);
         }
         return sendJson(res, 201, { url: imageUrl });
       } catch (err) {
@@ -699,32 +699,33 @@ const server = http.createServer(async (req, res) => {
 
     // Admin categories CRUD
     if (pathname === '/api/admin/categories' && method === 'GET') {
-      const admin = requireAdmin(req, res);
+      const admin = await requireAdmin(req, res);
       if (!admin) return;
-      const rows = db
+      const rows = (await db
         .prepare(`
           SELECT c.*,
             (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id OR p.subcategory_id = c.id) AS product_count
           FROM categories c
           ORDER BY c.parent_id IS NOT NULL, c.sort_order ASC, c.id ASC
         `)
-        .all()
+        .all())
         .map((c) => ({ ...c, is_active: Boolean(c.is_active) }));
       return sendJson(res, 200, { categories: rows });
     }
 
     if (pathname === '/api/admin/categories' && method === 'POST') {
-      const admin = requireAdmin(req, res);
+      const admin = await requireAdmin(req, res);
       if (!admin) return;
       const body = await readJson(req);
       const name = String(body.name || '').trim();
       if (!name) return sendError(res, 400, 'Category name is required');
-      const slug = makeUniqueSlug('categories', body.slug || name);
+      const slug = await makeUniqueSlug('categories', body.slug || name);
       const parentId = body.parent_id ? Number(body.parent_id) : null;
-      const info = db
+      const info = await db
         .prepare(`
           INSERT INTO categories (name, name_es, slug, description, description_es, image_url, parent_id, sort_order, is_active)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          RETURNING id
         `)
         .run(
           name,
@@ -737,27 +738,27 @@ const server = http.createServer(async (req, res) => {
           Number(body.sort_order || 0),
           body.is_active === false ? 0 : 1
         );
-      const created = db.prepare('SELECT * FROM categories WHERE id = ?').get(info.lastInsertRowid);
+      const created = await db.prepare('SELECT * FROM categories WHERE id = ?').get(info.lastInsertRowid);
       return sendJson(res, 201, { category: { ...created, is_active: Boolean(created.is_active) } });
     }
 
     const adminCatMatch = pathname.match(/^\/api\/admin\/categories\/(\d+)$/);
     if (adminCatMatch && method === 'PUT') {
-      const admin = requireAdmin(req, res);
+      const admin = await requireAdmin(req, res);
       if (!admin) return;
       const id = Number(adminCatMatch[1]);
-      const existing = db.prepare('SELECT * FROM categories WHERE id = ?').get(id);
+      const existing = await db.prepare('SELECT * FROM categories WHERE id = ?').get(id);
       if (!existing) return sendError(res, 404, 'Category not found');
       const body = await readJson(req);
       const name = String(body.name ?? existing.name).trim();
       if (!name) return sendError(res, 400, 'Category name is required');
       const slug = body.slug
-        ? makeUniqueSlug('categories', body.slug, id)
+        ? await makeUniqueSlug('categories', body.slug, id)
         : existing.slug;
       const parentId = body.parent_id === null || body.parent_id === '' ? null : (body.parent_id !== undefined ? Number(body.parent_id) : existing.parent_id);
       if (parentId === id) return sendError(res, 400, 'Category cannot be its own parent');
 
-      db.prepare(`
+      await db.prepare(`
         UPDATE categories
         SET name = ?, name_es = ?, slug = ?, description = ?, description_es = ?,
             image_url = ?, parent_id = ?, sort_order = ?, is_active = ?
@@ -774,23 +775,23 @@ const server = http.createServer(async (req, res) => {
         body.is_active !== undefined ? (body.is_active ? 1 : 0) : existing.is_active,
         id
       );
-      const updated = db.prepare('SELECT * FROM categories WHERE id = ?').get(id);
+      const updated = await db.prepare('SELECT * FROM categories WHERE id = ?').get(id);
       return sendJson(res, 200, { category: { ...updated, is_active: Boolean(updated.is_active) } });
     }
 
     if (adminCatMatch && method === 'DELETE') {
-      const admin = requireAdmin(req, res);
+      const admin = await requireAdmin(req, res);
       if (!admin) return;
       const id = Number(adminCatMatch[1]);
-      db.prepare('DELETE FROM categories WHERE id = ?').run(id);
+      await db.prepare('DELETE FROM categories WHERE id = ?').run(id);
       return sendJson(res, 200, { ok: true });
     }
 
     // Admin products CRUD
     if (pathname === '/api/admin/products' && method === 'GET') {
-      const admin = requireAdmin(req, res);
+      const admin = await requireAdmin(req, res);
       if (!admin) return;
-      const rows = db
+      const rows = await db
         .prepare(`
           SELECT p.*,
                  c.name AS category_name, c.name_es AS category_name_es, c.slug AS category_slug,
@@ -805,7 +806,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/admin/products' && method === 'POST') {
-      const admin = requireAdmin(req, res);
+      const admin = await requireAdmin(req, res);
       if (!admin) return;
       const body = await readJson(req);
       const name = String(body.name || '').trim();
@@ -815,7 +816,7 @@ const server = http.createServer(async (req, res) => {
         body.compare_price_xof !== null && body.compare_price_xof !== '' && body.compare_price_xof !== undefined
           ? Math.max(0, Math.round(Number(body.compare_price_xof)))
           : null;
-      const slug = makeUniqueSlug('products', body.slug || name);
+      const slug = await makeUniqueSlug('products', body.slug || name);
       const gallery = Array.isArray(body.gallery)
         ? body.gallery.filter((x) => typeof x === 'string' && x.trim())
         : [];
@@ -825,7 +826,7 @@ const server = http.createServer(async (req, res) => {
       const imageUrl = String(body.image_url || gallery[0] || '').trim();
       if (imageUrl && !gallery.includes(imageUrl)) gallery.unshift(imageUrl);
 
-      const info = db
+      const info = await db
         .prepare(`
           INSERT INTO products (
             name, name_es, slug, category_id, subcategory_id,
@@ -833,6 +834,7 @@ const server = http.createServer(async (req, res) => {
             stock, sku, image_url, gallery_json, specs_json,
             is_featured, is_new, is_offer, is_active
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          RETURNING id
         `)
         .run(
           name,
@@ -855,7 +857,7 @@ const server = http.createServer(async (req, res) => {
           body.is_active === false ? 0 : 1
         );
 
-      const created = db
+      const created = await db
         .prepare(`
           SELECT p.*, c.name AS category_name, c.name_es AS category_name_es, c.slug AS category_slug,
                  sc.name AS subcategory_name, sc.name_es AS subcategory_name_es
@@ -870,10 +872,10 @@ const server = http.createServer(async (req, res) => {
 
     const adminProdMatch = pathname.match(/^\/api\/admin\/products\/(\d+)$/);
     if (adminProdMatch && method === 'PUT') {
-      const admin = requireAdmin(req, res);
+      const admin = await requireAdmin(req, res);
       if (!admin) return;
       const id = Number(adminProdMatch[1]);
-      const existing = db.prepare('SELECT * FROM products WHERE id = ?').get(id);
+      const existing = await db.prepare('SELECT * FROM products WHERE id = ?').get(id);
       if (!existing) return sendError(res, 404, 'Product not found');
       const body = await readJson(req);
 
@@ -899,12 +901,12 @@ const server = http.createServer(async (req, res) => {
       const catId = body.category_id === '' || body.category_id === null ? null : body.category_id !== undefined ? Number(body.category_id) : existing.category_id;
       const subId = body.subcategory_id === '' || body.subcategory_id === null ? null : body.subcategory_id !== undefined ? Number(body.subcategory_id) : existing.subcategory_id;
 
-      db.prepare(`
+      await db.prepare(`
         UPDATE products SET
           name = ?, name_es = ?, category_id = ?, subcategory_id = ?,
           price_xof = ?, compare_price_xof = ?, description = ?, description_es = ?,
           stock = ?, sku = ?, image_url = ?, gallery_json = ?, specs_json = ?,
-          is_featured = ?, is_new = ?, is_offer = ?, is_active = ?, updated_at = datetime('now')
+          is_featured = ?, is_new = ?, is_offer = ?, is_active = ?, updated_at = ${NOW}
         WHERE id = ?
       `).run(
         name,
@@ -927,7 +929,7 @@ const server = http.createServer(async (req, res) => {
         id
       );
 
-      const updated = db
+      const updated = await db
         .prepare(`
           SELECT p.*, c.name AS category_name, c.name_es AS category_name_es, c.slug AS category_slug,
                  sc.name AS subcategory_name, sc.name_es AS subcategory_name_es
@@ -941,31 +943,31 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (adminProdMatch && method === 'DELETE') {
-      const admin = requireAdmin(req, res);
+      const admin = await requireAdmin(req, res);
       if (!admin) return;
       const id = Number(adminProdMatch[1]);
-      db.prepare('DELETE FROM products WHERE id = ?').run(id);
+      await db.prepare('DELETE FROM products WHERE id = ?').run(id);
       return sendJson(res, 200, { ok: true });
     }
 
     // Admin orders CRUD
     if (pathname === '/api/admin/orders' && method === 'GET') {
-      const admin = requireAdmin(req, res);
+      const admin = await requireAdmin(req, res);
       if (!admin) return;
       const status = urlObj.searchParams.get('status') || '';
       const rows =
         status && VALID_ORDER_STATUSES.has(status)
-          ? db.prepare('SELECT * FROM orders WHERE order_status = ? ORDER BY id DESC').all(status)
-          : db.prepare('SELECT * FROM orders ORDER BY id DESC').all();
+          ? await db.prepare('SELECT * FROM orders WHERE order_status = ? ORDER BY id DESC').all(status)
+          : await db.prepare('SELECT * FROM orders ORDER BY id DESC').all();
       return sendJson(res, 200, { orders: rows.map(formatOrder) });
     }
 
     const adminOrderMatch = pathname.match(/^\/api\/admin\/orders\/(\d+)$/);
     if (adminOrderMatch && method === 'PUT') {
-      const admin = requireAdmin(req, res);
+      const admin = await requireAdmin(req, res);
       if (!admin) return;
       const id = Number(adminOrderMatch[1]);
-      const existing = db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
+      const existing = await db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
       if (!existing) return sendError(res, 404, 'Order not found');
       const body = await readJson(req);
       const nextStatus = body.order_status && VALID_ORDER_STATUSES.has(body.order_status) ? body.order_status : existing.order_status;
@@ -973,53 +975,55 @@ const server = http.createServer(async (req, res) => {
       const nextRef = body.payment_ref !== undefined ? String(body.payment_ref).trim() : existing.payment_ref;
 
       // Cancelling returns the items to stock; reopening a cancelled order takes them again
-      const wasCancelled = existing.order_status === 'cancelled';
-      const isCancelled = nextStatus === 'cancelled';
       try {
-        db.exec('BEGIN IMMEDIATE;');
-        if (wasCancelled !== isCancelled) {
-          for (const item of safeJsonParse(existing.items_json, [])) {
-            const prod = db.prepare('SELECT name, stock FROM products WHERE id = ?').get(item.product_id);
-            if (!prod) continue; // product deleted since the order
-            if (!isCancelled && prod.stock < item.qty) {
-              throw new Error(`Stock insuficiente para reactivar el pedido: "${prod.name}" (quedan ${prod.stock}).`);
+        await db.tx(async (t) => {
+          // lock the order so two clicks cannot return the stock twice
+          const current = await t.prepare('SELECT order_status, items_json FROM orders WHERE id = ? FOR UPDATE').get(id);
+          const wasCancelled = current.order_status === 'cancelled';
+          const isCancelled = nextStatus === 'cancelled';
+          if (wasCancelled !== isCancelled) {
+            for (const item of safeJsonParse(current.items_json, [])) {
+              const prod = await t.prepare('SELECT name, stock FROM products WHERE id = ? FOR UPDATE').get(item.product_id);
+              if (!prod) continue; // product deleted since the order
+              if (!isCancelled && prod.stock < item.qty) {
+                throw new Error(`Stock insuficiente para reactivar el pedido: "${prod.name}" (quedan ${prod.stock}).`);
+              }
+              await t.prepare(`UPDATE products SET stock = stock + ?, updated_at = ${NOW} WHERE id = ?`)
+                .run(isCancelled ? item.qty : -item.qty, item.product_id);
             }
-            db.prepare("UPDATE products SET stock = stock + ?, updated_at = datetime('now') WHERE id = ?")
-              .run(isCancelled ? item.qty : -item.qty, item.product_id);
           }
-        }
-        db.prepare(`
-          UPDATE orders SET order_status = ?, payment_status = ?, payment_ref = ?, updated_at = datetime('now')
-          WHERE id = ?
-        `).run(nextStatus, nextPayStatus, nextRef, id);
-        db.exec('COMMIT;');
+          await t.prepare(`
+            UPDATE orders SET order_status = ?, payment_status = ?, payment_ref = ?, updated_at = ${NOW}
+            WHERE id = ?
+          `).run(nextStatus, nextPayStatus, nextRef, id);
+        });
       } catch (err) {
-        db.exec('ROLLBACK;');
         return sendError(res, 400, err.message);
       }
 
-      const updated = db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
+      const updated = await db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
       return sendJson(res, 200, { order: formatOrder(updated) });
     }
 
     // Admin delivery zones CRUD
     if (pathname === '/api/admin/zones' && method === 'GET') {
-      const admin = requireAdmin(req, res);
+      const admin = await requireAdmin(req, res);
       if (!admin) return;
-      const rows = db.prepare('SELECT * FROM delivery_zones ORDER BY sort_order ASC, id ASC').all();
+      const rows = await db.prepare('SELECT * FROM delivery_zones ORDER BY sort_order ASC, id ASC').all();
       return sendJson(res, 200, { zones: rows.map((z) => ({ ...z, is_active: Boolean(z.is_active) })) });
     }
 
     if (pathname === '/api/admin/zones' && method === 'POST') {
-      const admin = requireAdmin(req, res);
+      const admin = await requireAdmin(req, res);
       if (!admin) return;
       const body = await readJson(req);
       const name = String(body.name || '').trim();
       if (!name) return sendError(res, 400, 'Zone name is required');
-      const info = db
+      const info = await db
         .prepare(`
           INSERT INTO delivery_zones (name, name_es, areas, fee_xof, free_above_xof, estimated_time, estimated_time_es, sort_order, is_active)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          RETURNING id
         `)
         .run(
           name,
@@ -1032,19 +1036,19 @@ const server = http.createServer(async (req, res) => {
           Number(body.sort_order || 0),
           body.is_active === false ? 0 : 1
         );
-      const created = db.prepare('SELECT * FROM delivery_zones WHERE id = ?').get(info.lastInsertRowid);
+      const created = await db.prepare('SELECT * FROM delivery_zones WHERE id = ?').get(info.lastInsertRowid);
       return sendJson(res, 201, { zone: { ...created, is_active: Boolean(created.is_active) } });
     }
 
     const adminZoneMatch = pathname.match(/^\/api\/admin\/zones\/(\d+)$/);
     if (adminZoneMatch && method === 'PUT') {
-      const admin = requireAdmin(req, res);
+      const admin = await requireAdmin(req, res);
       if (!admin) return;
       const id = Number(adminZoneMatch[1]);
-      const existing = db.prepare('SELECT * FROM delivery_zones WHERE id = ?').get(id);
+      const existing = await db.prepare('SELECT * FROM delivery_zones WHERE id = ?').get(id);
       if (!existing) return sendError(res, 404, 'Zone not found');
       const body = await readJson(req);
-      db.prepare(`
+      await db.prepare(`
         UPDATE delivery_zones
         SET name = ?, name_es = ?, areas = ?, fee_xof = ?, free_above_xof = ?,
             estimated_time = ?, estimated_time_es = ?, sort_order = ?, is_active = ?
@@ -1065,53 +1069,53 @@ const server = http.createServer(async (req, res) => {
         body.is_active !== undefined ? (body.is_active ? 1 : 0) : existing.is_active,
         id
       );
-      const updated = db.prepare('SELECT * FROM delivery_zones WHERE id = ?').get(id);
+      const updated = await db.prepare('SELECT * FROM delivery_zones WHERE id = ?').get(id);
       return sendJson(res, 200, { zone: { ...updated, is_active: Boolean(updated.is_active) } });
     }
 
     if (adminZoneMatch && method === 'DELETE') {
-      const admin = requireAdmin(req, res);
+      const admin = await requireAdmin(req, res);
       if (!admin) return;
-      db.prepare('DELETE FROM delivery_zones WHERE id = ?').run(Number(adminZoneMatch[1]));
+      await db.prepare('DELETE FROM delivery_zones WHERE id = ?').run(Number(adminZoneMatch[1]));
       return sendJson(res, 200, { ok: true });
     }
 
     // Admin contact messages
     if (pathname === '/api/admin/messages' && method === 'GET') {
-      const admin = requireAdmin(req, res);
+      const admin = await requireAdmin(req, res);
       if (!admin) return;
-      const rows = db.prepare('SELECT * FROM contact_messages ORDER BY id DESC').all();
+      const rows = await db.prepare('SELECT * FROM contact_messages ORDER BY id DESC').all();
       return sendJson(res, 200, { messages: rows });
     }
 
     const adminMsgMatch = pathname.match(/^\/api\/admin\/messages\/(\d+)$/);
     if (adminMsgMatch && method === 'PUT') {
-      const admin = requireAdmin(req, res);
+      const admin = await requireAdmin(req, res);
       if (!admin) return;
       const body = await readJson(req);
       const status = body.status === 'read' ? 'read' : 'new';
-      db.prepare('UPDATE contact_messages SET status = ? WHERE id = ?').run(status, Number(adminMsgMatch[1]));
+      await db.prepare('UPDATE contact_messages SET status = ? WHERE id = ?').run(status, Number(adminMsgMatch[1]));
       return sendJson(res, 200, { ok: true });
     }
 
     // Admin settings
     if (pathname === '/api/admin/settings' && method === 'GET') {
-      const admin = requireAdmin(req, res);
+      const admin = await requireAdmin(req, res);
       if (!admin) return;
-      return sendJson(res, 200, { settings: getSettingsMap() });
+      return sendJson(res, 200, { settings: await getSettingsMap() });
     }
 
     if (pathname === '/api/admin/settings' && method === 'PUT') {
-      const admin = requireAdmin(req, res);
+      const admin = await requireAdmin(req, res);
       if (!admin) return;
       const body = await readJson(req);
       const upsert = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
       for (const [key, val] of Object.entries(body)) {
         if (/^[a-z0-9_]{1,64}$/.test(key)) {
-          upsert.run(key, String(val ?? ''));
+          await upsert.run(key, String(val ?? ''));
         }
       }
-      return sendJson(res, 200, { settings: getSettingsMap() });
+      return sendJson(res, 200, { settings: await getSettingsMap() });
     }
 
     // ─── STATIC FILES & PAGES ────────────────────────────────────
@@ -1148,9 +1152,13 @@ const server = http.createServer(async (req, res) => {
       sendError(res, 500, 'Internal server error');
     }
   }
-});
+}
 
-server.listen(PORT, HOST, () => {
-  console.log(`\n  SIDJONG Storefront running at: http://localhost:${PORT}`);
-  console.log(`  SIDJONG Admin Panel running at: http://localhost:${PORT}/admin\n`);
-});
+module.exports = handler;
+
+if (require.main === module) {
+  http.createServer(handler).listen(PORT, HOST, () => {
+    console.log(`\n  SIDJONG Storefront running at: http://localhost:${PORT}`);
+    console.log(`  SIDJONG Admin Panel running at: http://localhost:${PORT}/admin\n`);
+  });
+}

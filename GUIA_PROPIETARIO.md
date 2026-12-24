@@ -4,22 +4,33 @@ Bienvenido a tu tienda online **SIDJONG**, diseñada especialmente para vender e
 
 ---
 
-## 1. Cómo iniciar la tienda
+## 1. Cómo publicar la tienda (Vercel + Supabase)
 
-Requisitos: **Node.js 22.5+** instalado (no hace falta instalar dependencias externas ni bases de datos aparte).
+### En Supabase
+1. Crea un proyecto y guarda la contraseña de la base de datos.
+2. Pulsa **Connect** y copia la cadena **Transaction pooler** (puerto `6543`), poniendo tu contraseña.
+3. En los ajustes de **API** copia la **URL del proyecto** y la clave secreta (**service_role** o **secret**). Esta clave nunca se publica ni se sube al repositorio.
 
-```bash
-npm start
-```
+### En Vercel
+1. Importa el repositorio desde GitHub.
+2. En **Settings → Environment Variables** añade:
 
-- **Tienda pública:** `http://localhost:3000`
-- **Panel de administración privado:** `http://localhost:3000/admin`
+| Variable | Valor |
+|---|---|
+| `DATABASE_URL` | La cadena **Transaction pooler** |
+| `SUPABASE_URL` | La URL del proyecto |
+| `SUPABASE_SERVICE_ROLE_KEY` | La clave secreta |
+| `SIDJONG_ADMIN_PASSWORD` | Tu contraseña de administrador (8 caracteres o más) |
+| `NODEJS_HELPERS` | `0` |
 
-### Acceso inicial al panel de administración
-- **Usuario:** `admin`
-- **Contraseña inicial:** `Sidjong2026!` *(o la variable de entorno `SIDJONG_ADMIN_PASSWORD`)*
+3. Despliega (**Redeploy** si ya habías desplegado antes de añadir las variables).
 
-> **IMPORTANTE (Seguridad):** Nada más entrar por primera vez, ve a **Ajustes y seguridad → Cambiar contraseña del administrador** y define una contraseña segura propia.
+En la primera visita se crean solas las tablas, el catálogo de ejemplo y el usuario `admin` con tu contraseña. Las fotos que subas se guardan en Supabase Storage (bucket público `uploads`).
+
+- **Tienda pública:** tu dirección de Vercel
+- **Panel de administración:** la misma dirección seguida de `/admin`
+
+Para probar en tu ordenador hace falta Node.js 22, las mismas variables, `npm install` y `npm start`.
 
 ---
 
@@ -27,7 +38,7 @@ npm start
 
 ### 📦 Añadir o editar productos (`Productos`)
 1. Pulsa **+ Añadir producto**.
-2. Sube una o varias fotos desde tu teléfono u ordenador (JPG, PNG, WEBP o GIF, máx. 5 MB cada una). Las fotos grandes se reducen solas. Con **Principal** eliges la portada y con **Quitar** la retiras de la galería. Se guardan en `uploads/`.
+2. Sube una o varias fotos desde tu teléfono u ordenador (JPG, PNG, WEBP o GIF, máx. 4 MB cada una). Las fotos grandes se reducen solas. Con **Principal** eliges la portada y con **Quitar** la retiras de la galería. Se guardan en Supabase Storage.
 3. Escribe el nombre en **Francés** (idioma principal para clientes en Senegal) y opcionalmente en **Español**.
 4. Elige **Categoría** y **Subcategoría**.
 5. Fija el **Precio de venta (FCFA)** y, si está en oferta, el **Precio anterior tachado** para mostrar automáticamente el porcentaje de descuento (`-22%`).
@@ -72,22 +83,12 @@ La tienda viene lista para vender desde el primer día con:
 
 ---
 
-## 4. Publicación con dominio, hosting y certificado SSL (HTTPS)
+## 4. Dominio propio
 
-1. Despliega este proyecto en un VPS/hosting con **Node.js 22+** (por ejemplo Railway, Render, Fly.io, DigitalOcean o un VPS Ubuntu con Nginx + PM2).
-2. Configura las variables de entorno:
-   - `PORT=3000`
-   - `SIDJONG_ADMIN_PASSWORD=tu-contraseña-muy-segura`
-   - `TRUST_PROXY=1` solo si la tienda está detrás de un proxy (Nginx o el del hosting), para que el bloqueo por intentos fallidos distinga a cada visitante.
-3. Asegura persistencia de las carpetas:
-   - `data/` (base de datos SQLite `sidjong.db`)
-   - `uploads/` (fotografías subidas desde el panel)
-4. Apunta tu dominio (ej. `sidjong.sn`) y activa **SSL/HTTPS automático** (Let's Encrypt / Certbot o proxy gestionado del hosting).
+En Vercel: **Settings → Domains**, añade tu dominio (ej. `sidjong.sn`) y sigue las indicaciones. El certificado HTTPS es automático.
 
 ---
 
-## 5. Copia de seguridad rápida
+## 5. Copia de seguridad
 
-Para respaldar toda tu tienda (catálogo, categorías, pedidos, mensajes, ajustes y fotos), basta con copiar dos carpetas:
-- `data/sidjong.db`
-- `uploads/`
+Los datos están en Supabase: pedidos, productos y ajustes en la base de datos, y las fotos en **Storage → uploads**. Revisa en tu plan de Supabase qué copias automáticas incluye y descarga una copia de vez en cuando.
