@@ -649,3 +649,7 @@ body[data-view="success"] main{padding:0}
   .ok-go::before{right:42px;top:20px;width:46px;height:28px}
 }
 .ok-items .summary-row strong{white-space:nowrap}
+.ok-chip.logo{width:auto;min-width:58px;padding:0 12px;border-radius:999px}
+.ok-chip.logo .pay-logo{height:24px}
+@media (max-width:560px){.ok-chip.logo{min-width:46px;padding:0 9px}.ok-chip.logo .pay-logo{height:20px}}
+@media (max-width:360px){.ok-chip.logo{padding:0 7px}.ok-chip.logo .pay-logo{height:14px}}
