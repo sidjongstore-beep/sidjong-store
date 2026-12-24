@@ -733,3 +733,14 @@ body[data-view="success"] main{padding:0}
 .header-nav-links .cat-tab.active{background:var(--dark);color:#fff}
 .header-cats .cat-tab{font-size:.9rem;font-weight:500}
 @media (max-width:1240px) and (min-width:1101px){.header-nav-links .cat-tab{padding:8px 12px;font-size:.92rem}.header-main{column-gap:18px}}
+
+/* Top bar: deep teal strip with readable text and a pill language switch */
+.promo-bar{background:var(--dark);color:#e6efec;font-size:.85rem;font-weight:500;padding:6px 0;line-height:1.35}
+#promo-bar-text{min-width:0}
+.utility-links{gap:20px}
+.utility-links a:hover{color:var(--amber);text-decoration:underline;text-underline-offset:4px}
+.promo-bar .lang-switch{gap:2px;padding:3px;border-radius:999px;background:rgba(255,255,255,.12)}
+.promo-bar .lang-btn{color:#e6efec;font-size:.76rem;font-weight:600;padding:3px 12px;border-radius:999px;text-decoration:none}
+.promo-bar .lang-btn.active{background:var(--amber);color:var(--ink);text-decoration:none}
+.promo-bar :focus-visible{outline-color:var(--amber)}
+@media (max-width:920px) and (min-width:721px){.utility-links>span:not(.lang-switch){display:none}.promo-bar{font-size:.8rem}}
