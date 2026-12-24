@@ -992,6 +992,18 @@
     root.querySelectorAll('[data-co-rm]').forEach((b) => b.addEventListener('click', () => removeFromCart(Number(b.dataset.coRm))));
   }
 
+  function bindCopy(root) {
+    root.querySelectorAll('[data-copy]').forEach((btn) => btn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(btn.dataset.copy);
+        btn.textContent = t('copied');
+      } catch {
+        // No clipboard (plain http): select the value so it can be copied by hand
+        window.getSelection().selectAllChildren(btn.parentElement.querySelector('strong'));
+      }
+    }));
+  }
+
   // ─── VIEW: Checkout ───────────────────────────────────────────
   function renderCheckout() {
     const root = document.getElementById('app-root');
@@ -1005,33 +1017,51 @@
         `Paiement : ${order.payment_method.toUpperCase()}\n` +
         `Total : ${formatFCFA(order.total_xof)}`;
 
+      const pay = order.payment_method;
+      const total = formatFCFA(order.total_xof);
+      const account = pay === 'wave' ? payment_info.wave_number : pay === 'orange_money' ? payment_info.orange_money_number : '';
+      const hint = t('ok_pay_' + (pay === 'wave' || pay === 'orange_money' ? pay : 'cod'))
+        .replace('{total}', total)
+        .replace('{number}', account)
+        .replace('{name}', payment_info.wave_name)
+        .replace('{code}', payment_info.orange_money_code)
+        .replace('{ref}', order.order_number)
+        .replace('{zone}', order.zone_name);
+      const row = (icon, label, value, copy) => `
+        <div class="ok-field">
+          <span class="ok-chip${icon.startsWith('<img') ? ' logo' : ''}">${icon}</span>
+          <span class="ok-text"><small>${esc(label)}</small><strong>${esc(value)}</strong></span>
+          ${copy ? `<button type="button" class="ok-copy" data-copy="${esc(value)}">${esc(t('copy'))}</button>` : ''}
+        </div>`;
+
+      document.body.dataset.view = 'success';
       root.innerHTML = `
-        <div class="container">
-          <div class="card-panel order-success">
-            <div class="success-icon">${ic('check', 32, 2.5)}</div>
-            <h1 style="font-family:var(--font-display);letter-spacing:-0.03em;margin:0 0 8px;">${esc(t('order_ok_title'))}</h1>
-            <p class="muted" style="margin:0 0 24px;">${esc(t('order_ok_sub'))}</p>
-            <div style="display:inline-block;background:var(--canvas);padding:12px 24px;border-radius:14px;margin-bottom:24px;">
-              <span class="muted" style="font-size:0.74rem;text-transform:uppercase;letter-spacing:0.06em;display:block;">${esc(t('order_num_label'))}</span>
-              <strong style="font-family:var(--font-display);font-size:1.3rem;">${esc(order.order_number)}</strong>
+        <div class="ok-screen">
+          <div class="ok-card order-success">
+            <div class="ok-top">
+              <span class="ok-brand">SIDJONG</span>
+              <button type="button" class="ok-link" id="back-home-after-order">${esc(t('continue_shop'))}</button>
             </div>
-            ${order.payment_method === 'wave'
-              ? `<div class="pay-instructions" style="text-align:left;">${payLogo('wave')}<strong>Wave Sénégal :</strong> Envoyez <strong>${esc(formatFCFA(order.total_xof))}</strong> au <strong>${esc(payment_info.wave_number)}</strong> (${esc(payment_info.wave_name)}) avec la référence <strong>${esc(order.order_number)}</strong>.</div>`
-              : order.payment_method === 'orange_money'
-              ? `<div class="pay-instructions" style="text-align:left;">${payLogo('om')}<strong>Orange Money :</strong> Transférez <strong>${esc(formatFCFA(order.total_xof))}</strong> au <strong>${esc(payment_info.orange_money_number)}</strong> (${esc(payment_info.orange_money_code)}) avec la référence <strong>${esc(order.order_number)}</strong>.</div>`
-              : `<div class="pay-instructions" style="text-align:left;"><strong>${esc(t('pay_title_cod'))} :</strong> Préparez <strong>${esc(formatFCFA(order.total_xof))}</strong> à la réception (${esc(order.zone_name)}).</div>`}
-            <div style="text-align:left;border-top:1px solid var(--hairline);padding-top:14px;margin-bottom:24px;">
+            <h1>${esc(t('order_ok_title'))}</h1>
+            ${row(ic('receipt', 22), t('order_num_label'), order.order_number, true)}
+            ${account
+              ? row(payLogo(pay === 'wave' ? 'wave' : 'om'), pay === 'wave' ? 'Wave' : 'Orange Money', account, true)
+              : row(ic('banknote', 22), t('pay_title_cod'), total, false)}
+            <p class="ok-note">${esc(hint)}</p>
+            <div class="ok-items">
               ${(order.items || []).map((i) => `<div class="summary-row"><span>${i.qty}× ${esc(i.name)}</span><strong>${esc(formatFCFA(i.price_xof * i.qty))}</strong></div>`).join('')}
               <div class="summary-row"><span>${esc(t('delivery_fee'))} (${esc(order.zone_name)})</span><span>${order.delivery_fee_xof === 0 ? esc(t('free')) : esc(formatFCFA(order.delivery_fee_xof))}</span></div>
-              <div class="summary-row summary-total"><span>${esc(t('total'))}</span><span>${esc(formatFCFA(order.total_xof))}</span></div>
+              <div class="summary-row summary-total"><span>${esc(t('total'))}</span><span>${esc(total)}</span></div>
             </div>
-            <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;">
-              <a href="${esc(waLink(waSummary))}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-lg">${ic('whatsapp', 18)} ${esc(t('send_wa_confirm'))}</a>
-              <button type="button" class="btn btn-outline btn-lg" id="back-home-after-order">${esc(t('continue_shop'))}</button>
+            <div class="ok-bottom">
+              <p>${esc(t('send_wa_confirm'))}</p>
+              <a href="${esc(waLink(waSummary))}" target="_blank" rel="noopener" class="ok-go" aria-label="${esc(t('send_wa_confirm'))}">${ic('chevronRight', 24)}</a>
             </div>
+            <p class="ok-sign">${esc(t('ok_thanks'))}</p>
           </div>
         </div>
       `;
+      bindCopy(root);
       document.getElementById('back-home-after-order')?.addEventListener('click', () => {
         state.lastOrder = null;
         navigate('/shop');
@@ -1193,6 +1223,8 @@
   // ─── VIEW: Contact ────────────────────────────────────────────
   function renderContact() {
     const root = document.getElementById('app-root');
+    const waNumber = '+' + String(state.settings.whatsapp_number || '221770000000').replace(/\D/g, '')
+      .replace(/^221(\d{2})(\d{3})(\d{2})(\d{2})$/, '221 $1 $2 $3 $4');
     root.innerHTML = `
       <section class="page-hero-mini">
         <div class="container"><h1 class="display">${esc(t('contact_title'))}</h1><p>${esc(t('contact_sub'))}</p></div>
@@ -1200,11 +1232,22 @@
       <div class="container">
         <div class="contact-grid">
           <div>
-            <div class="contact-card-wa">
-              <div style="width:44px;height:44px;border-radius:12px;background:rgba(255,255,255,0.12);display:flex;align-items:center;justify-content:center;margin-bottom:16px;">${ic('whatsapp', 22)}</div>
-              <h2 style="margin:0 0 8px;font-family:var(--font-display);letter-spacing:-0.025em;">${esc(t('wa_card_title'))}</h2>
-              <p style="margin:0 0 22px;opacity:0.78;font-size:0.92rem;line-height:1.6;">${esc(t('wa_card_sub'))}</p>
-              <a href="${esc(waLink())}" target="_blank" rel="noopener" class="btn btn-white">${ic('whatsapp', 17)} ${esc(t('wa_open_btn'))}</a>
+            <div class="ok-card wa-card">
+              <div class="ok-top">
+                <span class="ok-brand">SIDJONG</span>
+                <a href="${esc(waLink())}" target="_blank" rel="noopener" class="ok-link">WhatsApp</a>
+              </div>
+              <h2>${esc(t('wa_card_title'))}</h2>
+              <div class="ok-field">
+                <span class="ok-chip">${ic('whatsapp', 22)}</span>
+                <span class="ok-text"><small>WhatsApp</small><strong>${esc(waNumber)}</strong></span>
+                <button type="button" class="ok-copy" data-copy="${esc(waNumber)}">${esc(t('copy'))}</button>
+              </div>
+              <div class="ok-bottom">
+                <p>${esc(t('wa_card_sub'))}</p>
+                <a href="${esc(waLink())}" target="_blank" rel="noopener" class="ok-go" aria-label="${esc(t('wa_open_btn'))}">${ic('chevronRight', 24)}</a>
+              </div>
+              <p class="ok-sign">${esc(settingLoc('hours'))}</p>
             </div>
             <div class="card-panel">
               <div class="info-list">
@@ -1234,6 +1277,7 @@
       </div>
     `;
 
+    bindCopy(root);
     document.getElementById('contact-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const box = document.getElementById('contact-status');
