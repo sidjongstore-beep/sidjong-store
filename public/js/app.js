@@ -295,7 +295,7 @@
     const link = (href, label, active, extra = '') =>
       `<a href="${href}" data-nav="${href}" class="cat-tab ${active ? 'active' : ''}">${extra}${esc(label)}</a>`;
     const items = [
-      link('/shop', t('tab_all'), path === '/shop' && !activeCat && !activeFilter, ic('grid', 15, 2)),
+      link('/shop', t('tab_all'), path === '/shop' && !activeCat && !activeFilter),
       link('/shop?filter=offer', t('nav_offers'), activeFilter === 'offer'),
       link('/shop?filter=new', t('nav_new'), activeFilter === 'new'),
       link('/contact', t('nav_contact'), path === '/contact'),
