@@ -108,7 +108,11 @@
 
   function updateCartBadge() {
     const badge = document.getElementById('cart-badge');
-    if (badge) badge.textContent = String(cartCount());
+    if (badge) {
+      const grew = cartCount() > Number(badge.textContent);
+      badge.textContent = String(cartCount());
+      if (grew && !calm.matches) badge.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.6)' }, { transform: 'scale(1)' }], 420);
+    }
     const mBadge = document.getElementById('m-cart-badge');
     if (mBadge) mBadge.textContent = String(cartCount() || '');
   }
@@ -1306,6 +1310,30 @@
     });
   }
 
+  // ─── Motion ───────────────────────────────────────────────────
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const REVEAL = '.hero,.shortcuts,.block-head,.cat-card,.promo-card,.banner,.info-columns>div,.product-card,' +
+    '.display,.shop-sidebar,.shop-toolbar,.detail-grid>*,.cart-layout>*,.co-section,.co-bag,.contact-grid>*,' +
+    '.m-banner,.m-tile,.m-head,.m-slides,.m-info';
+  let revealer;
+
+  // Blocks rise into place as they come into view. They are never hidden
+  // beforehand, so nothing stays invisible if this does not run.
+  function reveal() {
+    revealer?.disconnect();
+    if (calm.matches || !window.IntersectionObserver) return;
+    revealer = new IntersectionObserver((entries, observer) => {
+      entries.filter((en) => en.isIntersecting).forEach((en, i) => {
+        observer.unobserve(en.target);
+        en.target.animate(
+          [{ opacity: 0, transform: 'translateY(22px)' }, { opacity: 1, transform: 'none' }],
+          { duration: 520, delay: Math.min(i, 8) * 60, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' }
+        );
+      });
+    });
+    document.querySelectorAll('#app-root :is(' + REVEAL + ')').forEach((el) => revealer.observe(el));
+  }
+
   // ─── Router & Boot ────────────────────────────────────────────
   async function renderRoute() {
     renderCategoryNav();
@@ -1320,6 +1348,7 @@
     else if (path === '/checkout') renderCheckout();
     else if (path === '/contact') renderContact();
     else await renderHome();
+    reveal();
   }
 
   async function init() {
