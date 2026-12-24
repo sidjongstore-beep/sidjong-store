@@ -1,7 +1,7 @@
 /* SIDJONG admin panel. Same language as the login: a soft blurred backdrop,
    frosted cards, pill shapes and light headings, in the shop's sage, deep teal and lime. */
-@font-face{font-family:Outfit;src:url(/fonts/outfit-latin-wght-normal.woff2) format('woff2');font-weight:100 900;font-display:swap}
-@font-face{font-family:Outfit;src:url(/fonts/outfit-latin-ext-wght-normal.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0100-024F,U+0300-036F,U+1E00-1EFF,U+2020,U+20A0-20CF}
+@font-face{font-family:'Plus Jakarta Sans';src:url(/fonts/plus-jakarta-sans-latin-wght-normal.woff2) format('woff2');font-weight:200 800;font-display:swap}
+@font-face{font-family:'Plus Jakarta Sans';src:url(/fonts/plus-jakarta-sans-latin-ext-wght-normal.woff2) format('woff2');font-weight:200 800;font-display:swap;unicode-range:U+0100-024F,U+0300-036F,U+1E00-1EFF,U+2020,U+20A0-20CF}
 :root {
   --navy: #12393a;
   --ink-soft: #4d5a58;
@@ -33,7 +33,7 @@
     radial-gradient(44% 42% at 86% 90%, #e9f19a 0, transparent 100%),
     radial-gradient(40% 50% at 6% 92%, #b5cdc7 0, transparent 100%),
     #e0e7e2;
-  --font: Outfit, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --display: var(--font);
 }
 
@@ -283,3 +283,4 @@ tr.sub-row { background: rgba(255,255,255,.35); }
   .card:hover { box-shadow: 0 16px 34px rgba(18,57,58,.12); }
   .login-go:hover { transform: translateX(2px); }
 }
+.sidebar .nav-item { font-size: .86rem; gap: 9px; white-space: nowrap; }
