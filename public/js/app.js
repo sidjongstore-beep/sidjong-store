@@ -428,6 +428,9 @@
     });
   }
 
+  const PAY_LOGOS = { wave: ['pay-wave.png', 'Wave'], om: ['pay-om.png', 'Orange Money'] };
+  const payLogo = (k) => (PAY_LOGOS[k] ? `<img class="pay-logo" src="/assets/${PAY_LOGOS[k][0]}" alt="${PAY_LOGOS[k][1]}" />` : '');
+
   // Progress line and round arrows under a product row, in place of the scrollbar
   function addRowControls(row) {
     const nav = document.createElement('div');
@@ -621,7 +624,7 @@
           <div>
             <h2>${esc(t('payment_section'))}</h2>
             <div class="row-list">
-              ${['wave', 'om', 'cod'].map((k) => `<div class="row-item"><div><strong>${esc(t('pay_title_' + k))}</strong><small>${esc(t('pay_desc_' + k))}</small></div></div>`).join('')}
+              ${['wave', 'om', 'cod'].map((k) => `<div class="row-item"><div><strong>${esc(t('pay_title_' + k))}</strong><small>${esc(t('pay_desc_' + k))}</small></div>${payLogo(k)}</div>`).join('')}
             </div>
           </div>
         </section>
@@ -1013,9 +1016,9 @@
               <strong style="font-family:var(--font-display);font-size:1.3rem;">${esc(order.order_number)}</strong>
             </div>
             ${order.payment_method === 'wave'
-              ? `<div class="pay-instructions" style="text-align:left;"><strong>Wave Sénégal :</strong> Envoyez <strong>${esc(formatFCFA(order.total_xof))}</strong> au <strong>${esc(payment_info.wave_number)}</strong> (${esc(payment_info.wave_name)}) avec la référence <strong>${esc(order.order_number)}</strong>.</div>`
+              ? `<div class="pay-instructions" style="text-align:left;">${payLogo('wave')}<strong>Wave Sénégal :</strong> Envoyez <strong>${esc(formatFCFA(order.total_xof))}</strong> au <strong>${esc(payment_info.wave_number)}</strong> (${esc(payment_info.wave_name)}) avec la référence <strong>${esc(order.order_number)}</strong>.</div>`
               : order.payment_method === 'orange_money'
-              ? `<div class="pay-instructions" style="text-align:left;"><strong>Orange Money :</strong> Transférez <strong>${esc(formatFCFA(order.total_xof))}</strong> au <strong>${esc(payment_info.orange_money_number)}</strong> (${esc(payment_info.orange_money_code)}) avec la référence <strong>${esc(order.order_number)}</strong>.</div>`
+              ? `<div class="pay-instructions" style="text-align:left;">${payLogo('om')}<strong>Orange Money :</strong> Transférez <strong>${esc(formatFCFA(order.total_xof))}</strong> au <strong>${esc(payment_info.orange_money_number)}</strong> (${esc(payment_info.orange_money_code)}) avec la référence <strong>${esc(order.order_number)}</strong>.</div>`
               : `<div class="pay-instructions" style="text-align:left;"><strong>${esc(t('pay_title_cod'))} :</strong> Préparez <strong>${esc(formatFCFA(order.total_xof))}</strong> à la réception (${esc(order.zone_name)}).</div>`}
             <div style="text-align:left;border-top:1px solid var(--hairline);padding-top:14px;margin-bottom:24px;">
               ${(order.items || []).map((i) => `<div class="summary-row"><span>${i.qty}× ${esc(i.name)}</span><strong>${esc(formatFCFA(i.price_xof * i.qty))}</strong></div>`).join('')}
@@ -1077,7 +1080,7 @@
                     <label class="radio-row">
                       <input type="radio" name="payment_method" value="${value}" ${n === 0 ? 'checked' : ''} />
                       <span class="grow"><strong>${esc(t('pay_title_' + k))}</strong></span>
-                      <span class="pay-tag">${tag}</span>
+                      ${payLogo(k) || `<span class="pay-tag">${tag}</span>`}
                     </label>`).join('')}
                 </div>
                 <div class="pay-extra" id="pay-instruction-box"></div>
