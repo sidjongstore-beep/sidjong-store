@@ -279,7 +279,15 @@ function formatOrder(row) {
     items: safeJsonParse(row.items_json, []),
     created_at: row.created_at,
     updated_at: row.updated_at,
+    expires_at: orderExpiresAt(row),
   };
+}
+
+// When expireStaleOrders() will cancel this order (ms since epoch), or null if it is kept
+function orderExpiresAt(row) {
+  if (row.order_status !== 'pending' || row.payment_status !== 'pending') return null;
+  const created = Date.parse(`${String(row.created_at).replace(' ', 'T')}Z`);
+  return Number.isFinite(created) ? created + ORDER_EXPIRY_HOURS * HOUR_MS : null;
 }
 
 async function getSettingsMap() {

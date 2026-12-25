@@ -193,6 +193,8 @@ tr:last-child td { border-bottom: 0; }
 .pill-red { background: var(--red-soft); color: var(--red); }
 .pill-blue { background: var(--blue-soft); color: var(--blue); }
 .pill-navy { background: var(--bg); color: var(--navy); }
+td .expiry-pill { margin-top: 4px; }
+.expiry-note { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); font-size: .85rem; line-height: 1.5; color: var(--muted); }
 
 /* Forms */
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
