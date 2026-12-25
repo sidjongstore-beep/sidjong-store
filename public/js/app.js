@@ -351,26 +351,67 @@
     document.getElementById('m-menu-btn')?.setAttribute('aria-expanded', String(open));
   }
 
+  // Menu icon by category slug. Order matters: "electromenager" must not fall into "maison"
+  const MENU_ICONS = [
+    [/electro|frigo|refrig/, 'catFridge'],
+    [/cuisine|maison/, 'catKitchen'],
+    [/tablet/, 'catTablet'],
+    [/phone|mobile/, 'catPhone'],
+    [/inform|ordinateur/, 'catLaptop'],
+    [/televi|(^|-)tv(-|$)/, 'catTv'],
+    [/camera|photo/, 'catCamera'],
+    [/sono|audio|casque/, 'catAudio'],
+    [/jeu|console|gaming/, 'catGame'],
+  ];
+  const menuIcon = (slug) => (MENU_ICONS.find(([re]) => re.test(slug)) || [null, 'catOther'])[1];
+
   function renderMobileMenu() {
     const menu = document.getElementById('m-menu');
     if (!menu) return;
-    const item = (href, label) => `<a href="${href}" data-nav="${href}">${esc(label)}</a>`;
+    const link = (href, label) => `<a href="${esc(href)}" data-nav="${esc(href)}">${esc(label)}</a>`;
+    const chevron = ic('chevronDown', 18, 2, 'm-menu-chev');
+    const phone = state.settings.phone_display || '';
+
+    const categories = state.categories.filter((c) => !c.parent_id).map((c, i) => {
+      const href = `/shop?category=${encodeURIComponent(c.slug)}`;
+      const subs = state.categories.filter((s) => s.parent_id === c.id);
+      // The first category (lowest "order" in the admin panel) carries the HOT badge
+      const inner = `${ic(menuIcon(c.slug), 24)}<span>${esc(loc(c, 'name'))}${i === 0 ? '<em class="m-menu-badge">HOT</em>' : ''}</span>`;
+      if (!subs.length) return `<a class="m-menu-row" href="${esc(href)}" data-nav="${esc(href)}">${inner}</a>`;
+      return `
+        <details>
+          <summary class="m-menu-row">${inner}${chevron}</summary>
+          <div class="m-menu-sub">
+            ${link(href, t('nav_all'))}
+            ${subs.map((s) => link(`${href}&subcategory=${encodeURIComponent(s.slug)}`, loc(s, 'name'))).join('')}
+          </div>
+        </details>`;
+    }).join('');
+
     menu.innerHTML = `
       <div class="m-menu-head">
         <strong>SIDJONG</strong>
         <button type="button" class="round-btn" data-menu-close aria-label="${state.lang === 'es' ? 'Cerrar' : 'Fermer'}">${ic('close', 18)}</button>
       </div>
-      <nav>
-        ${item('/', t('nav_home'))}
-        ${item('/shop', t('nav_shop'))}
-        ${state.categories.filter((c) => !c.parent_id).map((c) => item(`/shop?category=${encodeURIComponent(c.slug)}`, loc(c, 'name'))).join('')}
-        ${item('/contact', t('nav_contact'))}
-        <a href="${esc(waLink())}" target="_blank" rel="noopener">WhatsApp</a>
+      <nav>${categories}</nav>
+      <details class="m-menu-news">
+        <summary class="m-menu-row"><span>${esc(t('nav_new'))}<em class="m-menu-badge">NEW</em></span>${chevron}</summary>
+        <div class="m-menu-sub">
+          ${link('/shop?filter=new', t('nav_all'))}
+          ${link('/shop?filter=offer', t('nav_offers'))}
+        </div>
+      </details>
+      <h4 class="m-menu-title">${esc(t('footer_contact'))}</h4>
+      ${phone ? `<a class="m-menu-phone" href="tel:${esc(phone.replace(/[^\d+]/g, ''))}">${ic('phone', 22)}${esc(phone)}</a>` : ''}
+      <p class="m-menu-hours">${esc(settingLoc('hours'))}</p>
+      <nav class="m-menu-sub">${link('/contact', t('nav_contact'))}</nav>
+      <div class="m-menu-foot">
+        <div class="m-menu-lang">
+          ${['fr', 'es'].map((l) => `<button type="button" data-menu-lang="${l}" class="${state.lang === l ? 'active' : ''}">${l.toUpperCase()}</button>`).join('')}
+        </div>
         <a href="/admin">${esc(t('footer_admin'))}</a>
-      </nav>
-      <div class="m-menu-lang">
-        ${['fr', 'es'].map((l) => `<button type="button" data-menu-lang="${l}" class="${state.lang === l ? 'active' : ''}">${l.toUpperCase()}</button>`).join('')}
-      </div>`;
+      </div>
+      <a class="m-menu-wa" href="${esc(waLink())}" target="_blank" rel="noopener" aria-label="WhatsApp">${ic('whatsapp', 28)}</a>`;
     bindNavLinks(menu);
     menu.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => setMobileMenu(false)));
     menu.querySelector('[data-menu-close]').addEventListener('click', () => setMobileMenu(false));
@@ -1400,6 +1441,15 @@
     menuBtn.innerHTML = ic('menu', 22);
     searchBtn.innerHTML = ic('search', 22);
     menuBtn.addEventListener('click', () => setMobileMenu(true));
+    // A tap on the dimmed page or the Escape key closes the menu
+    document.addEventListener('click', (e) => {
+      if (e.isTrusted && document.body.classList.contains('menu-open') && !e.composedPath().some((el) => el.id === 'm-menu' || el.id === 'm-menu-btn')) {
+        e.preventDefault();
+        e.stopPropagation();
+        setMobileMenu(false);
+      }
+    }, true);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setMobileMenu(false); });
     searchBtn.addEventListener('click', () => {
       const open = document.body.classList.toggle('search-open');
       searchBtn.setAttribute('aria-expanded', String(open));
