@@ -374,6 +374,9 @@
 
   // Menu icon by category slug. Order matters: "electromenager" must not fall into "maison"
   const MENU_ICONS = [
+    [/^auto|voiture/, 'catCar'],
+    [/homme|femme|mode/, 'user'],
+    [/educ|papet|ecole/, 'catEducation'],
     [/electro|frigo|refrig/, 'catFridge'],
     [/cuisine|maison/, 'catKitchen'],
     [/tablet/, 'catTablet'],
@@ -598,7 +601,7 @@
     // Phone home screen (shown under 720px, the desktop one is hidden there)
     const maxDisc = Math.max(0, ...offers.map((p) => discountPercent(p.price_xof, p.compare_price_xof) || 0));
     const bannerProd = offers[0] || all[0];
-    const catIcon = (c) => (/mobile|phone/.test(c.slug) ? 'smartphone' : /inform/.test(c.slug) ? 'laptop' : /maison|cuisine/.test(c.slug) ? 'cookingPot' : 'box');
+    const catIcon = (c) => (/mobile|phone/.test(c.slug) ? 'smartphone' : /maison|cuisine/.test(c.slug) ? 'cookingPot' : /^auto|voiture/.test(c.slug) ? 'catCar' : /homme|femme|mode/.test(c.slug) ? 'user' : /educ|papet|ecole/.test(c.slug) ? 'catEducation' : 'box');
     const tile = (href, icon, label) => `<a href="${href}" data-nav="${href}" class="m-tile">${ic(icon, 34)}<span>${esc(label)}</span></a>`;
     const mGrid = (title, list, href) =>
       list.length
@@ -616,6 +619,9 @@
           ${tile('/shop?filter=offer', 'percent', t('nav_offers'))}
           ${parents.map((c) => tile(catHref(c), catIcon(c), loc(c, 'name'))).join('')}
         </nav>
+        <section><div class="m-head"><h2>${esc(settingLoc('tagline'))}</h2></div>
+          <div class="cat-grid">${parents.map((c) => `<a href="${catHref(c)}" data-nav="${catHref(c)}" class="cat-card"><img src="${esc(safeImg(c.image_url))}" alt="" loading="lazy" /><span>${esc(loc(c, 'name'))}</span></a>`).join('')}</div>
+        </section>
         ${mGrid(t('nav_new'), fresh.length ? fresh : all, '/shop?filter=new')}
         ${deliveryBanner}
         ${mGrid(t('nav_offers'), offers, '/shop?filter=offer')}

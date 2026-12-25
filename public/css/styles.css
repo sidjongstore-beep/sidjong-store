@@ -111,7 +111,7 @@ h1,h2{font-family:var(--wide);letter-spacing:-.01em;line-height:1.05}
 .shortcut-img{width:54px;height:54px;flex:none;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:50%}
 .shortcut-img img{width:100%;height:100%;object-fit:cover}
 
-.cat-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.cat-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
 .cat-card{display:flex;flex-direction:column;justify-content:space-between;background:var(--tile);border-radius:6px;overflow:hidden;font-weight:700}
 .cat-card img{width:100%;aspect-ratio:1;object-fit:cover}
 .cat-card span{padding:4px 16px 16px}

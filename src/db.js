@@ -203,6 +203,82 @@ async function addEnglish() {
   });
 }
 
+// Phase 2 of the brief: five main categories and the new slogan. Runs once;
+// afterwards the owner can rename, hide or delete anything in the admin panel.
+// [slug, fr, es, en, image, subcategories as [slug, fr, es, en]]
+const MAIN_CATEGORIES = [
+  ['accessoires-mobiles', 'Tech & Mobiles', 'Tecnología y móviles', 'Tech & Mobile', null, [
+    ['accessoires-informatiques', 'Accessoires informatiques', 'Accesorios informáticos', 'Computer accessories'],
+    ['gadgets', 'Gadgets', 'Gadgets', 'Gadgets']]],
+  ['maison-cuisine', 'Maison', 'Hogar', 'Home', null, [
+    ['rangement', 'Rangement', 'Organización', 'Storage & organisation'],
+    ['decoration', 'Décoration', 'Decoración', 'Decoration']]],
+  ['auto', 'Auto', 'Coches', 'Car', '/images/cat-cars.svg', [
+    ['supports-voiture', 'Supports téléphone', 'Soportes para móvil', 'Phone holders'],
+    ['chargeurs-voiture', 'Chargeurs voiture', 'Cargadores de coche', 'Car chargers'],
+    ['entretien-auto', 'Rangement & nettoyage', 'Organización y limpieza', 'Organisers & cleaning']]],
+  ['hommes-femmes', 'Hommes & Femmes', 'Hombres y mujeres', 'Men & Women', '/images/cat-people.svg', [
+    ['mode', 'Mode & accessoires', 'Moda y accesorios', 'Fashion & accessories'],
+    ['soins', 'Soin personnel', 'Cuidado personal', 'Personal care']]],
+  ['education', 'Éducation', 'Educación', 'Education', '/images/cat-education.svg', [
+    ['papeterie', 'Papeterie', 'Papelería', 'Stationery'],
+    ['etudes', 'Accessoires d’étude', 'Accesorios de estudio', 'Study accessories']]],
+];
+
+// [key, first-release text, new text]: a text the owner has edited is left alone
+const SLOGAN = [
+  ['tagline_fr', 'Achetez • Gagnez du temps • En toute confiance', 'L’univers des accessoires'],
+  ['tagline_es', 'Compra • Ahorra tiempo • Con total confianza', 'El universo de los accesorios'],
+  ['tagline_en', 'Shop • Save time • With total confidence', 'The universe of accessories'],
+  ['hero_title_fr', 'La tech & le pratique, livrés vite chez vous', 'L’univers des accessoires'],
+  ['hero_title_es', 'Tecnología y hogar, directo a tu puerta', 'El universo de los accesorios'],
+  ['hero_title_en', 'Tech & everyday essentials, delivered fast', 'The universe of accessories'],
+  ['hero_subtitle_fr', 'Accessoires mobiles, informatique et essentiels maison sélectionnés pour durer. Payez facilement avec Wave, Orange Money ou à la livraison.', 'Tech, maison, auto, mode et études : trouvez l’accessoire qu’il vous faut. Payez avec Wave, Orange Money ou à la livraison.'],
+  ['hero_subtitle_es', 'Accesorios móviles, informática y esenciales del hogar seleccionados para durar. Paga fácil con Wave, Orange Money o contra entrega.', 'Tecnología, hogar, coche, moda y estudios: encuentra el accesorio que necesitas. Paga con Wave, Orange Money o contra entrega.'],
+  ['hero_subtitle_en', 'Mobile, computing and home essentials chosen to last. Pay easily with Wave, Orange Money or on delivery.', 'Tech, home, car, fashion and study: find the accessory you need. Pay with Wave, Orange Money or on delivery.'],
+];
+
+async function applyNewCategories() {
+  const flag = "SELECT 1 AS ok FROM settings WHERE key = 'brief_categories'";
+  if (await db.prepare(flag).get()) return;
+  await db.tx(async (t) => {
+    await t.exec('SELECT pg_advisory_xact_lock(727001)');
+    if (await t.prepare(flag).get()) return;
+    const find = (slug) => t.prepare('SELECT id FROM categories WHERE slug = ?').get(slug);
+    const add = (slug, fr, es, en, image, parent, order) => t.prepare(
+      'INSERT INTO categories (slug, name, name_es, name_en, image_url, parent_id, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (slug) DO NOTHING'
+    ).run(slug, fr, es, en, image, parent, order);
+
+    for (const [i, [slug, fr, es, en, image, subs]] of MAIN_CATEGORIES.entries()) {
+      if (await find(slug)) {
+        await t.prepare('UPDATE categories SET name = ?, name_es = ?, name_en = ?, sort_order = ? WHERE slug = ?').run(fr, es, en, i + 1, slug);
+      } else await add(slug, fr, es, en, image || '', null, i + 1);
+      const parent = (await find(slug)).id;
+      for (const [j, [s, sfr, ses, sen]] of subs.entries()) await add(s, sfr, ses, sen, '', parent, 10 + j);
+    }
+
+    // Computing and the speakers move under Tech; products follow and none are deleted
+    const tech = await find('accessoires-mobiles');
+    const computing = await find('informatique');
+    if (computing) {
+      await t.prepare('UPDATE products SET category_id = ? WHERE category_id = ?').run(tech.id, computing.id);
+      await t.prepare('UPDATE categories SET parent_id = ? WHERE parent_id = ?').run(tech.id, computing.id);
+      await t.prepare('UPDATE categories SET is_active = 0 WHERE id = ?').run(computing.id);
+    }
+    const speakers = await find('enceintes-lifestyle');
+    if (speakers) {
+      await t.prepare('UPDATE categories SET parent_id = ? WHERE id = ?').run(tech.id, speakers.id);
+      await t.prepare('UPDATE products SET category_id = ? WHERE subcategory_id = ?').run(tech.id, speakers.id);
+    }
+    // "Other products" is hidden only if nothing is left in it
+    await t.prepare(`UPDATE categories SET is_active = 0 WHERE slug = 'autres-produits'
+      AND NOT EXISTS (SELECT 1 FROM products p WHERE p.category_id = categories.id)`).run();
+
+    for (const [key, old, next] of SLOGAN) await t.prepare('UPDATE settings SET value = ? WHERE key = ? AND value = ?').run(next, key, old);
+    await t.prepare("INSERT INTO settings (key, value) VALUES ('brief_categories', '1')").run();
+  });
+}
+
 let ready;
 
 // Creates the tables and starting data the first time the store runs
@@ -221,6 +297,7 @@ function initDatabase() {
       if (!(await migrated(t))) await t.exec(MIGRATIONS);
     });
     await addEnglish();
+    await applyNewCategories();
     await replacePlaceholderSettings();
   })().catch((err) => {
     ready = undefined; // try again on the next request
