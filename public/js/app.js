@@ -10,7 +10,7 @@
   const ic = (name, size = 18, stroke = 1.75, cls = '') => window.icon(name, size, stroke, cls);
 
   const state = {
-    lang: localStorage.getItem(LANG_KEY) === 'es' ? 'es' : 'fr',
+    lang: ['es', 'en'].includes(localStorage.getItem(LANG_KEY)) ? localStorage.getItem(LANG_KEY) : 'fr',
     settings: {},
     categories: [],
     zones: [],
@@ -48,9 +48,11 @@
     return dict[key] || window.SIDJONG_I18N.fr[key] || key;
   }
 
+  const tr = (fr, es, en) => ({ fr, es, en })[state.lang];
+
   function loc(obj, field) {
     if (!obj) return '';
-    if (state.lang === 'es' && obj[field + '_es']) return obj[field + '_es'];
+    if (state.lang !== 'fr' && obj[`${field}_${state.lang}`]) return obj[`${field}_${state.lang}`];
     return obj[field] || '';
   }
 
@@ -72,9 +74,7 @@
   function waLink(message = '') {
     const phone = String(state.settings.whatsapp_number || '221785961479').replace(/\D/g, '');
     const text = encodeURIComponent(
-      message || (state.lang === 'es'
-        ? 'Hola SIDJONG, tengo una consulta sobre vuestra tienda.'
-        : 'Bonjour SIDJONG, j’ai une question concernant vos produits.')
+      message || (tr('Bonjour SIDJONG, j’ai une question concernant vos produits.', 'Hola SIDJONG, tengo una consulta sobre vuestra tienda.', 'Hello SIDJONG, I have a question about your products.'))
     );
     return `https://wa.me/${phone}?text=${text}`;
   }
@@ -129,6 +129,7 @@
       existing.price_xof = product.price_xof;
       existing.name = product.name;
       existing.name_es = product.name_es || product.name;
+      existing.name_en = product.name_en || product.name;
       existing.image_url = product.image_url;
       existing.max_stock = product.stock;
     } else {
@@ -137,6 +138,7 @@
         slug: product.slug,
         name: product.name,
         name_es: product.name_es || product.name,
+        name_en: product.name_en || product.name,
         price_xof: product.price_xof,
         image_url: product.image_url,
         qty: Math.min(cap, qty),
@@ -268,7 +270,7 @@
     });
     const dInput = document.getElementById('desktop-search-input');
     const mInput = document.getElementById('mobile-search-input');
-    if (dInput) dInput.placeholder = state.lang === 'es' ? 'Buscar…' : 'Rechercher…';
+    if (dInput) dInput.placeholder = tr('Rechercher…', 'Buscar…', 'Search…');
     if (mInput) mInput.placeholder = t('search_placeholder');
 
     const promoEl = document.getElementById('promo-bar-text');
@@ -410,7 +412,7 @@
     menu.innerHTML = `
       <div class="m-menu-head">
         <strong>SIDJONG</strong>
-        <button type="button" class="round-btn" data-menu-close aria-label="${state.lang === 'es' ? 'Cerrar' : 'Fermer'}">${ic('close', 18)}</button>
+        <button type="button" class="round-btn" data-menu-close aria-label="${tr('Fermer', 'Cerrar', 'Close')}">${ic('close', 18)}</button>
       </div>
       <nav>${categories}</nav>
       <details class="m-menu-news">
@@ -433,7 +435,7 @@
       </div>
       <div class="m-menu-foot">
         <div class="m-menu-lang">
-          ${['fr', 'es'].map((l) => `<button type="button" data-menu-lang="${l}" class="${state.lang === l ? 'active' : ''}">${l.toUpperCase()}</button>`).join('')}
+          ${['fr', 'es', 'en'].map((l) => `<button type="button" data-menu-lang="${l}" class="${state.lang === l ? 'active' : ''}">${l.toUpperCase()}</button>`).join('')}
         </div>
         <a href="/admin">${esc(t('footer_admin'))}</a>
       </div>
@@ -508,11 +510,10 @@
   function addRowControls(row) {
     const nav = document.createElement('div');
     nav.className = 'row-controls';
-    const es = state.lang === 'es';
     nav.innerHTML = `
       <span class="row-track"><i></i></span>
-      <button type="button" aria-label="${es ? 'Anterior' : 'Précédent'}">${ic('arrowLeft', 20)}</button>
-      <button type="button" aria-label="${es ? 'Siguiente' : 'Suivant'}">${ic('arrowRight', 20)}</button>`;
+      <button type="button" aria-label="${tr('Précédent', 'Anterior', 'Previous')}">${ic('arrowLeft', 20)}</button>
+      <button type="button" aria-label="${tr('Suivant', 'Siguiente', 'Next')}">${ic('arrowRight', 20)}</button>`;
     row.after(nav);
     const fill = nav.querySelector('i');
     const [prev, next] = nav.querySelectorAll('button');
@@ -601,13 +602,13 @@
     const tile = (href, icon, label) => `<a href="${href}" data-nav="${href}" class="m-tile">${ic(icon, 34)}<span>${esc(label)}</span></a>`;
     const mGrid = (title, list, href) =>
       list.length
-        ? `<section><div class="m-head"><h2>${esc(title)}</h2><a href="${href}" data-nav="${href}">${state.lang === 'es' ? 'Ver todo' : 'Voir tout'}</a></div>
+        ? `<section><div class="m-head"><h2>${esc(title)}</h2><a href="${href}" data-nav="${href}">${tr('Voir tout', 'Ver todo', 'View all')}</a></div>
            <div class="m-grid">${list.slice(0, 4).map(productCardHTML).join('')}</div></section>`
         : '';
     const mobileHome = `
       <div class="m-home">
         ${bannerProd ? `<a href="/shop?filter=offer" data-nav="/shop?filter=offer" class="m-banner">
-          <div><strong>${maxDisc ? `${state.lang === 'es' ? 'Hasta' : 'Jusqu’à'}<br>-${maxDisc}%` : esc(t('nav_offers'))}</strong>
+          <div><strong>${maxDisc ? `${tr('Jusqu’à', 'Hasta', 'Up to')}<br>-${maxDisc}%` : esc(t('nav_offers'))}</strong>
           <span>${esc(t('view_shop'))}</span></div>
           <img src="${esc(safeImg(bannerProd.image_url))}" alt="" />
         </a>` : ''}
@@ -876,16 +877,14 @@
     const disc = discountPercent(p.price_xof, p.compare_price_xof);
     const prodMap = new Map((related || []).map((r) => [r.id, r]));
 
-    const waMsg = state.lang === 'es'
-      ? `Hola SIDJONG, quiero pedir: ${loc(p, 'name')} (${formatFCFA(p.price_xof)}). ¿Está disponible?`
-      : `Bonjour SIDJONG, je souhaite commander : ${loc(p, 'name')} (${formatFCFA(p.price_xof)}). Est-il disponible ?`;
+    const waMsg = tr(`Bonjour SIDJONG, je souhaite commander : ${loc(p, 'name')} (${formatFCFA(p.price_xof)}). Est-il disponible ?`, `Hola SIDJONG, quiero pedir: ${loc(p, 'name')} (${formatFCFA(p.price_xof)}). ¿Está disponible?`, `Hello SIDJONG, I would like to order: ${loc(p, 'name')} (${formatFCFA(p.price_xof)}). Is it available?`);
 
     const stockLabel = p.stock > 5 ? t('badge_instock') : p.stock > 0 ? t('badge_low') : t('badge_out');
     const pills = [p.is_new ? t('badge_new') : '', disc > 0 ? `-${disc}%` : '', loc(p, 'category_name'), stockLabel].filter(Boolean);
     const mobileProduct = `
       <div class="m-product">
         <div class="m-product-bar">
-          <button type="button" class="round-btn" id="m-back" aria-label="${state.lang === 'es' ? 'Volver' : 'Retour'}">${ic('arrowLeft', 20)}</button>
+          <button type="button" class="round-btn" id="m-back" aria-label="${tr('Retour', 'Volver', 'Back')}">${ic('arrowLeft', 20)}</button>
           <span>${esc(loc(p, 'name'))}</span>
           <button type="button" class="round-btn" id="m-bag" aria-label="${esc(t('nav_cart'))}">${ic('bag', 20)}</button>
         </div>
@@ -897,7 +896,7 @@
           <h1>${esc(loc(p, 'name'))}</h1>
           <div class="m-pills">${pills.map((x) => `<span>${esc(x)}</span>`).join('')}</div>
           <details open>
-            <summary>${state.lang === 'es' ? 'Detalle' : 'Détail'} ${ic('chevronDown', 16)}</summary>
+            <summary>${tr('Détail', 'Detalle', 'Details')} ${ic('chevronDown', 16)}</summary>
             <p>${esc(loc(p, 'description'))}</p>
             ${Array.isArray(p.specs) && p.specs.length ? `<ul>${p.specs.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
           </details>
@@ -1329,10 +1328,10 @@
             </div>
             <div class="card-panel info-list">
               ${[
-                ['phone', 'Téléphone / WhatsApp', state.settings.phone_display || '+221 78 596 14 79'],
+                ['phone', tr('Téléphone / WhatsApp', 'Teléfono / WhatsApp', 'Phone / WhatsApp'), state.settings.phone_display || '+221 78 596 14 79'],
                 ['mail', 'Email', state.settings.email || 'contact@sidjong.sn'],
-                ['mapPin', 'Adresse', settingLoc('address')],
-                ['clock', 'Horaires', settingLoc('hours')],
+                ['mapPin', tr('Adresse', 'Dirección', 'Address'), settingLoc('address')],
+                ['clock', tr('Horaires', 'Horario', 'Opening hours'), settingLoc('hours')],
               ].filter(([, , value]) => value).map(([icon, label, value]) => `
                 <div class="ok-field">
                   <span class="ok-chip">${ic(icon, 22, 1.8)}</span>
@@ -1346,7 +1345,7 @@
             <form id="contact-form">
               <div class="form-grid">
                 <div class="field"><label for="ct-name">${esc(t('field_name'))}</label><input id="ct-name" required /></div>
-                <div class="field"><label for="ct-phone">Téléphone / WhatsApp</label><input id="ct-phone" placeholder="+221 77 …" /></div>
+                <div class="field"><label for="ct-phone">${tr('Téléphone / WhatsApp', 'Teléfono / WhatsApp', 'Phone / WhatsApp')}</label><input id="ct-phone" placeholder="+221 77 …" /></div>
               </div>
               <div class="field"><label for="ct-email">Email</label><input id="ct-email" type="email" /></div>
               <div class="field"><label for="ct-subject">${esc(t('field_subject'))}</label><input id="ct-subject" /></div>
@@ -1451,7 +1450,7 @@
 
     document.querySelectorAll('.lang-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        state.lang = btn.dataset.lang === 'es' ? 'es' : 'fr';
+        state.lang = ['es', 'en'].includes(btn.dataset.lang) ? btn.dataset.lang : 'fr';
         localStorage.setItem(LANG_KEY, state.lang);
         applyShellTranslations();
         renderRoute();

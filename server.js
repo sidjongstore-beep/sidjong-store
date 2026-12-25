@@ -230,18 +230,22 @@ function formatProduct(row) {
     id: row.id,
     name: row.name,
     name_es: row.name_es || row.name,
+    name_en: row.name_en || '',
     slug: row.slug,
     category_id: row.category_id,
     subcategory_id: row.subcategory_id,
     category_name: row.category_name || '',
     category_name_es: row.category_name_es || row.category_name || '',
+    category_name_en: row.category_name_en || '',
     category_slug: row.category_slug || '',
     subcategory_name: row.subcategory_name || '',
     subcategory_name_es: row.subcategory_name_es || row.subcategory_name || '',
+    subcategory_name_en: row.subcategory_name_en || '',
     price_xof: row.price_xof,
     compare_price_xof: row.compare_price_xof,
     description: row.description || '',
     description_es: row.description_es || row.description || '',
+    description_en: row.description_en || '',
     stock: row.stock,
     sku: row.sku || '',
     image_url: row.image_url || '',
@@ -288,6 +292,15 @@ function orderExpiresAt(row) {
   if (row.order_status !== 'pending' || row.payment_status !== 'pending') return null;
   const created = Date.parse(`${String(row.created_at).replace(' ', 'T')}Z`);
   return Number.isFinite(created) ? created + ORDER_EXPIRY_HOURS * HOUR_MS : null;
+}
+
+// English texts are saved apart; an empty value makes the store show French
+async function saveEnglish(table, id, body, fields) {
+  for (const field of fields) {
+    const value = body[`${field}_en`];
+    if (value === undefined) continue;
+    await db.prepare(`UPDATE ${table} SET ${field}_en = ? WHERE id = ?`).run(String(value).trim(), id);
+  }
 }
 
 async function getSettingsMap() {
@@ -418,8 +431,8 @@ async function handler(req, res) {
       }
       if (q) {
         const like = `%${q}%`;
-        where.push('(p.name ILIKE ? OR p.name_es ILIKE ? OR p.description ILIKE ? OR p.sku ILIKE ? OR c.name ILIKE ?)');
-        params.push(like, like, like, like, like);
+        where.push('(p.name ILIKE ? OR p.name_es ILIKE ? OR p.name_en ILIKE ? OR p.description ILIKE ? OR p.sku ILIKE ? OR c.name ILIKE ?)');
+        params.push(like, like, like, like, like, like);
       }
       if (filter === 'featured') where.push('p.is_featured = 1');
       if (filter === 'new') where.push('p.is_new = 1');
@@ -443,8 +456,8 @@ async function handler(req, res) {
       const rows = await db
         .prepare(`
           SELECT p.*,
-                 c.name AS category_name, c.name_es AS category_name_es, c.slug AS category_slug,
-                 sc.name AS subcategory_name, sc.name_es AS subcategory_name_es
+                 c.name AS category_name, c.name_es AS category_name_es, c.name_en AS category_name_en, c.slug AS category_slug,
+                 sc.name AS subcategory_name, sc.name_es AS subcategory_name_es, sc.name_en AS subcategory_name_en
           FROM products p
           LEFT JOIN categories c ON c.id = p.category_id
           LEFT JOIN categories sc ON sc.id = p.subcategory_id
@@ -462,8 +475,8 @@ async function handler(req, res) {
       const row = await db
         .prepare(`
           SELECT p.*,
-                 c.name AS category_name, c.name_es AS category_name_es, c.slug AS category_slug,
-                 sc.name AS subcategory_name, sc.name_es AS subcategory_name_es
+                 c.name AS category_name, c.name_es AS category_name_es, c.name_en AS category_name_en, c.slug AS category_slug,
+                 sc.name AS subcategory_name, sc.name_es AS subcategory_name_es, sc.name_en AS subcategory_name_en
           FROM products p
           LEFT JOIN categories c ON c.id = p.category_id
           LEFT JOIN categories sc ON sc.id = p.subcategory_id
@@ -475,8 +488,8 @@ async function handler(req, res) {
       const relatedRows = await db
         .prepare(`
           SELECT p.*,
-                 c.name AS category_name, c.name_es AS category_name_es, c.slug AS category_slug,
-                 sc.name AS subcategory_name, sc.name_es AS subcategory_name_es
+                 c.name AS category_name, c.name_es AS category_name_es, c.name_en AS category_name_en, c.slug AS category_slug,
+                 sc.name AS subcategory_name, sc.name_es AS subcategory_name_es, sc.name_en AS subcategory_name_en
           FROM products p
           LEFT JOIN categories c ON c.id = p.category_id
           LEFT JOIN categories sc ON sc.id = p.subcategory_id
@@ -567,6 +580,7 @@ async function handler(req, res) {
             product_id: prod.id,
             name: prod.name,
             name_es: prod.name_es || prod.name,
+            name_en: prod.name_en || prod.name,
             price_xof: prod.price_xof,
             qty,
             image_url: prod.image_url,
@@ -735,7 +749,7 @@ async function handler(req, res) {
       const recentOrders = (await db.prepare('SELECT * FROM orders ORDER BY id DESC LIMIT 6').all()).map(formatOrder);
       const lowStock = (await db
         .prepare(`
-          SELECT p.*, c.name AS category_name, c.name_es AS category_name_es, c.slug AS category_slug
+          SELECT p.*, c.name AS category_name, c.name_es AS category_name_es, c.name_en AS category_name_en, c.slug AS category_slug
           FROM products p
           LEFT JOIN categories c ON c.id = p.category_id
           WHERE p.stock <= 10
@@ -854,6 +868,7 @@ async function handler(req, res) {
           Number(body.sort_order || 0),
           body.is_active === false ? 0 : 1
         );
+      await saveEnglish('categories', info.lastInsertRowid, body, ['name', 'description']);
       const created = await db.prepare('SELECT * FROM categories WHERE id = ?').get(info.lastInsertRowid);
       return sendJson(res, 201, { category: { ...created, is_active: Boolean(created.is_active) } });
     }
@@ -891,6 +906,7 @@ async function handler(req, res) {
         body.is_active !== undefined ? (body.is_active ? 1 : 0) : existing.is_active,
         id
       );
+      await saveEnglish('categories', id, body, ['name', 'description']);
       const updated = await db.prepare('SELECT * FROM categories WHERE id = ?').get(id);
       return sendJson(res, 200, { category: { ...updated, is_active: Boolean(updated.is_active) } });
     }
@@ -910,8 +926,8 @@ async function handler(req, res) {
       const rows = await db
         .prepare(`
           SELECT p.*,
-                 c.name AS category_name, c.name_es AS category_name_es, c.slug AS category_slug,
-                 sc.name AS subcategory_name, sc.name_es AS subcategory_name_es
+                 c.name AS category_name, c.name_es AS category_name_es, c.name_en AS category_name_en, c.slug AS category_slug,
+                 sc.name AS subcategory_name, sc.name_es AS subcategory_name_es, sc.name_en AS subcategory_name_en
           FROM products p
           LEFT JOIN categories c ON c.id = p.category_id
           LEFT JOIN categories sc ON sc.id = p.subcategory_id
@@ -973,10 +989,11 @@ async function handler(req, res) {
           body.is_active === false ? 0 : 1
         );
 
+      await saveEnglish('products', info.lastInsertRowid, body, ['name', 'description']);
       const created = await db
         .prepare(`
-          SELECT p.*, c.name AS category_name, c.name_es AS category_name_es, c.slug AS category_slug,
-                 sc.name AS subcategory_name, sc.name_es AS subcategory_name_es
+          SELECT p.*, c.name AS category_name, c.name_es AS category_name_es, c.name_en AS category_name_en, c.slug AS category_slug,
+                 sc.name AS subcategory_name, sc.name_es AS subcategory_name_es, sc.name_en AS subcategory_name_en
           FROM products p
           LEFT JOIN categories c ON c.id = p.category_id
           LEFT JOIN categories sc ON sc.id = p.subcategory_id
@@ -1045,10 +1062,11 @@ async function handler(req, res) {
         id
       );
 
+      await saveEnglish('products', id, body, ['name', 'description']);
       const updated = await db
         .prepare(`
-          SELECT p.*, c.name AS category_name, c.name_es AS category_name_es, c.slug AS category_slug,
-                 sc.name AS subcategory_name, sc.name_es AS subcategory_name_es
+          SELECT p.*, c.name AS category_name, c.name_es AS category_name_es, c.name_en AS category_name_en, c.slug AS category_slug,
+                 sc.name AS subcategory_name, sc.name_es AS subcategory_name_es, sc.name_en AS subcategory_name_en
           FROM products p
           LEFT JOIN categories c ON c.id = p.category_id
           LEFT JOIN categories sc ON sc.id = p.subcategory_id
@@ -1152,6 +1170,7 @@ async function handler(req, res) {
           Number(body.sort_order || 0),
           body.is_active === false ? 0 : 1
         );
+      await saveEnglish('delivery_zones', info.lastInsertRowid, body, ['name', 'estimated_time']);
       const created = await db.prepare('SELECT * FROM delivery_zones WHERE id = ?').get(info.lastInsertRowid);
       return sendJson(res, 201, { zone: { ...created, is_active: Boolean(created.is_active) } });
     }
@@ -1185,6 +1204,7 @@ async function handler(req, res) {
         body.is_active !== undefined ? (body.is_active ? 1 : 0) : existing.is_active,
         id
       );
+      await saveEnglish('delivery_zones', id, body, ['name', 'estimated_time']);
       const updated = await db.prepare('SELECT * FROM delivery_zones WHERE id = ?').get(id);
       return sendJson(res, 200, { zone: { ...updated, is_active: Boolean(updated.is_active) } });
     }

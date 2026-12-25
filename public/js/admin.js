@@ -422,6 +422,7 @@
             <label>Nombre (Español opcional)</label>
             <input id="pf-name-es" value="${esc(prod?.name_es || '')}" placeholder="Ej: Cargador Rápido 65W" />
           </div>
+          <div class="field"><label>Nombre (Inglés)</label><input id="pf-name-en" value="${esc(prod?.name_en || '')}" /></div>
           <div class="field">
             <label>Categoría principal</label>
             <select id="pf-cat">
@@ -460,6 +461,7 @@
             <label>Descripción (Español opcional)</label>
             <textarea id="pf-desc-es" rows="2">${esc(prod?.description_es || '')}</textarea>
           </div>
+          <div class="field full"><label>Descripción (Inglés)</label><textarea id="pf-desc-en" rows="2">${esc(prod?.description_en || '')}</textarea></div>
           <div class="field full">
             <label>Características clave (una por línea)</label>
             <textarea id="pf-specs" rows="3" placeholder="Puissance : 65W&#10;Garantie : 12 mois">${esc(specsText)}</textarea>
@@ -561,6 +563,7 @@
       const payload = {
         name: document.getElementById('pf-name').value.trim(),
         name_es: document.getElementById('pf-name-es').value.trim(),
+        name_en: document.getElementById('pf-name-en').value.trim(),
         category_id: document.getElementById('pf-cat').value || null,
         subcategory_id: document.getElementById('pf-sub').value || null,
         price_xof: Number(document.getElementById('pf-price').value || 0),
@@ -569,6 +572,7 @@
         sku: document.getElementById('pf-sku').value.trim(),
         description: document.getElementById('pf-desc').value.trim(),
         description_es: document.getElementById('pf-desc-es').value.trim(),
+        description_en: document.getElementById('pf-desc-en').value.trim(),
         image_url: imageUrl,
         gallery: finalGallery,
         specs,
@@ -698,6 +702,7 @@
         <div class="form-grid">
           <div class="field"><label>Nombre (Francés) *</label><input id="cf-name" required value="${esc(cat?.name || '')}" /></div>
           <div class="field"><label>Nombre (Español)</label><input id="cf-name-es" value="${esc(cat?.name_es || '')}" /></div>
+          <div class="field"><label>Nombre (Inglés)</label><input id="cf-name-en" value="${esc(cat?.name_en || '')}" /></div>
           <div class="field">
             <label>Categoría padre (dejar vacío si es principal)</label>
             <select id="cf-parent">
@@ -708,6 +713,7 @@
           <div class="field"><label>Orden de aparición</label><input id="cf-order" type="number" value="${esc(cat?.sort_order ?? 0)}" /></div>
           <div class="field full"><label>Descripción (Francés)</label><textarea id="cf-desc" rows="2">${esc(cat?.description || '')}</textarea></div>
           <div class="field full"><label>Descripción (Español)</label><textarea id="cf-desc-es" rows="2">${esc(cat?.description_es || '')}</textarea></div>
+          <div class="field full"><label>Descripción (Inglés)</label><textarea id="cf-desc-en" rows="2">${esc(cat?.description_en || '')}</textarea></div>
         </div>
         <div class="check-row">
           <label><input type="checkbox" id="cf-active" ${cat?.is_active !== false ? 'checked' : ''} /> Activa y visible en la web</label>
@@ -739,10 +745,12 @@
       const payload = {
         name: document.getElementById('cf-name').value.trim(),
         name_es: document.getElementById('cf-name-es').value.trim(),
+        name_en: document.getElementById('cf-name-en').value.trim(),
         parent_id: document.getElementById('cf-parent').value || null,
         sort_order: Number(document.getElementById('cf-order').value || 0),
         description: document.getElementById('cf-desc').value.trim(),
         description_es: document.getElementById('cf-desc-es').value.trim(),
+        description_en: document.getElementById('cf-desc-en').value.trim(),
         image_url: imgInput.value.trim(),
         is_active: document.getElementById('cf-active').checked,
       };
@@ -969,11 +977,13 @@
         <div class="form-grid">
           <div class="field"><label>Nombre (FR) *</label><input id="zf-name" required value="${esc(z?.name || '')}" /></div>
           <div class="field"><label>Nombre (ES)</label><input id="zf-name-es" value="${esc(z?.name_es || '')}" /></div>
+          <div class="field"><label>Nombre (EN)</label><input id="zf-name-en" value="${esc(z?.name_en || '')}" /></div>
           <div class="field full"><label>Barrios / ciudades cubiertas</label><input id="zf-areas" value="${esc(z?.areas || '')}" /></div>
           <div class="field"><label>Coste envío (FCFA)</label><input id="zf-fee" type="number" min="0" value="${esc(z?.fee_xof ?? 1500)}" /></div>
           <div class="field"><label>Gratis desde (FCFA, opcional)</label><input id="zf-free" type="number" min="0" value="${esc(z?.free_above_xof ?? '')}" /></div>
           <div class="field"><label>Plazo estimado (FR)</label><input id="zf-time" value="${esc(z?.estimated_time || '')}" placeholder="2h à 4h" /></div>
           <div class="field"><label>Plazo estimado (ES)</label><input id="zf-time-es" value="${esc(z?.estimated_time_es || '')}" placeholder="2h a 4h" /></div>
+          <div class="field"><label>Plazo estimado (EN)</label><input id="zf-time-en" value="${esc(z?.estimated_time_en || '')}" /></div>
           <div class="field"><label>Orden</label><input id="zf-order" type="number" value="${esc(z?.sort_order ?? 1)}" /></div>
         </div>
         <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:8px;">
@@ -988,11 +998,13 @@
       const payload = {
         name: document.getElementById('zf-name').value.trim(),
         name_es: document.getElementById('zf-name-es').value.trim(),
+        name_en: document.getElementById('zf-name-en').value.trim(),
         areas: document.getElementById('zf-areas').value.trim(),
         fee_xof: Number(document.getElementById('zf-fee').value || 0),
         free_above_xof: document.getElementById('zf-free').value === '' ? null : Number(document.getElementById('zf-free').value),
         estimated_time: document.getElementById('zf-time').value.trim(),
         estimated_time_es: document.getElementById('zf-time-es').value.trim(),
+        estimated_time_en: document.getElementById('zf-time-en').value.trim(),
         sort_order: Number(document.getElementById('zf-order').value || 0),
       };
       if (isEdit) await api(`/api/admin/zones/${z.id}`, { method: 'PUT', body: JSON.stringify(payload) });
@@ -1063,6 +1075,14 @@
         <div class="form-grid">
           <div class="field"><label>Número WhatsApp (solo dígitos, con 221)</label><input name="whatsapp_number" value="${esc(s.whatsapp_number || '')}" placeholder="221770000000" /></div>
           <div class="field"><label>Teléfono visible</label><input name="phone_display" value="${esc(s.phone_display || '')}" placeholder="+221 77 000 00 00" /></div>
+          <div class="field full"><label>Barra superior promocional (EN)</label><input name="promo_bar_en" value="${esc(s.promo_bar_en || '')}" /></div>
+          <div class="field full"><label>Eslogan (EN)</label><input name="tagline_en" value="${esc(s.tagline_en || '')}" /></div>
+          <div class="field full"><label>Etiqueta Hero (EN)</label><input name="hero_badge_en" value="${esc(s.hero_badge_en || '')}" /></div>
+          <div class="field full"><label>Titular Hero principal (EN)</label><input name="hero_title_en" value="${esc(s.hero_title_en || '')}" /></div>
+          <div class="field full"><label>Subtítulo Hero (EN)</label><input name="hero_subtitle_en" value="${esc(s.hero_subtitle_en || '')}" /></div>
+          <div class="field full"><label>Botón Hero (EN)</label><input name="hero_cta_en" value="${esc(s.hero_cta_en || '')}" /></div>
+          <div class="field full"><label>Dirección (EN)</label><input name="address_en" value="${esc(s.address_en || '')}" /></div>
+          <div class="field full"><label>Horario (EN)</label><input name="hours_en" value="${esc(s.hours_en || '')}" /></div>
           <div class="field"><label>Email de contacto</label><input name="email" value="${esc(s.email || '')}" /></div>
           <div class="field"><label>Horario (FR)</label><input name="hours_fr" value="${esc(s.hours_fr || '')}" /></div>
           <div class="field"><label>Número Wave Senegal</label><input name="wave_number" value="${esc(s.wave_number || '')}" /></div>

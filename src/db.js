@@ -173,6 +173,36 @@ async function replacePlaceholderSettings() {
   `).run(...PLACEHOLDER_UPDATES.flat());
 }
 
+// English columns and starting texts (French stays the fallback)
+const ENGLISH = {
+  'accessoires-mobiles': 'Mobile accessories', informatique: 'Computing', 'maison-cuisine': 'Home & kitchen', 'autres-produits': 'Other products',
+  'coques-protection': 'Cases & protection', 'chargeurs-cables': 'Chargers & cables', 'audio-ecouteurs': 'Audio & earphones', 'batteries-externes': 'Power banks',
+  'claviers-souris': 'Keyboards & mice', 'hubs-adaptateurs': 'Hubs & adapters', 'stockage-usb': 'USB storage', 'cuisine-pratique': 'Handy kitchen', 'enceintes-lifestyle': 'Speakers & lifestyle',
+};
+const ENGLISH_SETTINGS = {
+  tagline_en: 'Shop • Save time • With total confidence',
+  address_en: 'Dakar, Senegal — Delivery nationwide',
+  hours_en: 'Mon - Sat: 09:00 - 20:00 · Sun: 10:00 - 17:00',
+  hero_badge_en: 'Express delivery in Dakar & all over Senegal',
+  hero_title_en: 'Tech & everyday essentials, delivered fast',
+  hero_subtitle_en: 'Mobile, computing and home essentials chosen to last. Pay easily with Wave, Orange Money or on delivery.',
+  hero_cta_en: 'Explore the shop',
+  promo_bar_en: 'FREE delivery in Dakar from 50,000 FCFA · Wave, Orange Money & cash on delivery',
+};
+
+async function addEnglish() {
+  const done = await db.prepare("SELECT 1 AS ok FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'delivery_zones' AND column_name = 'estimated_time_en'").get();
+  if (done) return;
+  await db.tx(async (t) => {
+    await t.exec('SELECT pg_advisory_xact_lock(727001)');
+    for (const [table, fields] of [['categories', ['name', 'description']], ['products', ['name', 'description']], ['delivery_zones', ['name', 'estimated_time']]]) {
+      for (const f of fields) await t.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${f}_en TEXT DEFAULT ''`);
+    }
+    for (const [slug, name] of Object.entries(ENGLISH)) await t.prepare('UPDATE categories SET name_en = ? WHERE slug = ?').run(name, slug);
+    for (const [key, value] of Object.entries(ENGLISH_SETTINGS)) await t.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING').run(key, value);
+  });
+}
+
 let ready;
 
 // Creates the tables and starting data the first time the store runs
@@ -190,6 +220,7 @@ function initDatabase() {
       }
       if (!(await migrated(t))) await t.exec(MIGRATIONS);
     });
+    await addEnglish();
     await replacePlaceholderSettings();
   })().catch((err) => {
     ready = undefined; // try again on the next request
