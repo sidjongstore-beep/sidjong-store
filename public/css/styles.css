@@ -518,6 +518,8 @@ body{background:var(--bg) linear-gradient(160deg,#e5e8e5 55%,#e6ecd6) fixed}
   .m-menu-title{margin-top:18px;margin-bottom:6px;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3)}
   .m-menu-phone{display:flex;align-items:center;gap:16px;min-height:44px;font-size:1.15rem;font-weight:600}
   .m-menu-hours{margin-top:4px;margin-bottom:0;padding-right:56px;font-size:.88rem;color:var(--ink-2)}
+  .m-menu-social{display:flex;gap:10px;margin-top:4px}
+  .m-menu-social .social-link{border-color:var(--line);color:var(--ink)}
   .m-menu-pay{display:flex;align-items:center;justify-content:space-between;gap:12px;align-self:flex-start;padding:8px 16px;border-radius:999px;background:var(--dark)}
   .m-menu-foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-top:22px;padding-right:56px;font-size:.82rem;color:var(--ink-3)}
   .m-menu-lang{display:flex;gap:8px}
@@ -556,6 +558,9 @@ body{background:var(--bg) linear-gradient(160deg,#e5e8e5 55%,#e6ecd6) fixed}
 
 /* Wave and Orange Money logos, transparent; the footer uses white-lettered copies */
 .pay-logo{height:26px;width:auto;flex:none;vertical-align:middle}
+.social-link{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.25);color:inherit;transition:background .2s}
+.social-link:hover{background:rgba(255,255,255,.1)}
+.footer-social{display:flex;gap:10px;margin-top:6px}
 .pay-logo.pay-logo-cod{height:40px}
 .row-item>.pay-logo{margin-left:auto;align-self:center}
 .footer-pay-chips{align-items:center}

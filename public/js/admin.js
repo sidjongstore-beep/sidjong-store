@@ -1069,6 +1069,9 @@
           <div class="field"><label>Titular cuenta Wave</label><input name="wave_name" value="${esc(s.wave_name || '')}" /></div>
           <div class="field"><label>Número Orange Money</label><input name="orange_money_number" value="${esc(s.orange_money_number || '')}" /></div>
           <div class="field"><label>Código USSD Orange Money</label><input name="orange_money_code" value="${esc(s.orange_money_code || '')}" /></div>
+          <div class="field"><label>Instagram (enlace)</label><input name="instagram_url" type="url" value="${esc(s.instagram_url || '')}" placeholder="https://www.instagram.com/..." /></div>
+          <div class="field"><label>TikTok (enlace)</label><input name="tiktok_url" type="url" value="${esc(s.tiktok_url || '')}" placeholder="https://www.tiktok.com/@..." /></div>
+          <div class="field"><label>Facebook (enlace, vacío para ocultarlo)</label><input name="facebook_url" type="url" value="${esc(s.facebook_url || '')}" placeholder="https://www.facebook.com/..." /></div>
           <div class="field full"><label>Barra superior promocional (FR)</label><input name="promo_bar_fr" value="${esc(s.promo_bar_fr || '')}" /></div>
           <div class="field full"><label>Barra superior promocional (ES)</label><input name="promo_bar_es" value="${esc(s.promo_bar_es || '')}" /></div>
           <div class="field full"><label>Titular Hero principal (FR)</label><input name="hero_title_fr" value="${esc(s.hero_title_fr || '')}" /></div>

@@ -70,7 +70,7 @@
   }
 
   function waLink(message = '') {
-    const phone = String(state.settings.whatsapp_number || '221770000000').replace(/\D/g, '');
+    const phone = String(state.settings.whatsapp_number || '221785961479').replace(/\D/g, '');
     const text = encodeURIComponent(
       message || (state.lang === 'es'
         ? 'Hola SIDJONG, tengo una consulta sobre vuestra tienda.'
@@ -342,12 +342,27 @@
     const contactList = document.getElementById('footer-contact-info');
     if (contactList) {
       contactList.innerHTML = `
-        <li><a href="${esc(waLink())}" target="_blank" rel="noopener" >WhatsApp · ${esc(state.settings.phone_display || '+221 77 000 00 00')}</a></li>
+        <li><a href="${esc(waLink())}" target="_blank" rel="noopener" >WhatsApp · ${esc(state.settings.phone_display || '+221 78 596 14 79')}</a></li>
         <li>${esc(state.settings.email || 'contact@sidjong.sn')}</li>
         <li>${esc(settingLoc('address') || 'Dakar, Sénégal')}</li>
         <li style="font-size:0.78rem;opacity:0.6;">${esc(settingLoc('hours'))}</li>
+        ${socialLinks() ? `<li class="footer-social">${socialLinks()}</li>` : ''}
       `;
     }
+  }
+
+  const SOCIAL_NETWORKS = [
+    ['instagram_url', 'instagram', 'Instagram'],
+    ['tiktok_url', 'tiktok', 'TikTok'],
+    ['facebook_url', 'facebook', 'Facebook'],
+  ];
+
+  function socialLinks() {
+    return SOCIAL_NETWORKS
+      .filter(([key]) => /^https:\/\//i.test(state.settings[key] || ''))
+      .map(([key, icon, label]) =>
+        `<a class="social-link" href="${esc(state.settings[key])}" target="_blank" rel="noopener" aria-label="${label}">${ic(icon, 20)}</a>`)
+      .join('');
   }
 
   function setMobileMenu(open) {
@@ -409,6 +424,7 @@
       ${phone ? `<a class="m-menu-phone" href="tel:${esc(phone.replace(/[^\d+]/g, ''))}">${ic('phone', 22)}${esc(phone)}</a>` : ''}
       <p class="m-menu-hours">${esc(settingLoc('hours'))}</p>
       <nav class="m-menu-sub">${link('/contact', t('nav_contact'))}</nav>
+      ${socialLinks() ? `<div class="m-menu-social">${socialLinks()}</div>` : ''}
       <h4 class="m-menu-title">${esc(t('payment_section'))}</h4>
       <div class="m-menu-pay">
         <img class="pay-logo" src="/assets/pay-wave-dark.png" alt="Wave" />
@@ -1285,7 +1301,7 @@
   // ─── VIEW: Contact ────────────────────────────────────────────
   function renderContact() {
     const root = document.getElementById('app-root');
-    const waNumber = '+' + String(state.settings.whatsapp_number || '221770000000').replace(/\D/g, '')
+    const waNumber = '+' + String(state.settings.whatsapp_number || '221785961479').replace(/\D/g, '')
       .replace(/^221(\d{2})(\d{3})(\d{2})(\d{2})$/, '221 $1 $2 $3 $4');
     root.innerHTML = `
       <section class="page-hero-mini">
@@ -1313,7 +1329,7 @@
             </div>
             <div class="card-panel info-list">
               ${[
-                ['phone', 'Téléphone / WhatsApp', state.settings.phone_display || '+221 77 000 00 00'],
+                ['phone', 'Téléphone / WhatsApp', state.settings.phone_display || '+221 78 596 14 79'],
                 ['mail', 'Email', state.settings.email || 'contact@sidjong.sn'],
                 ['mapPin', 'Adresse', settingLoc('address')],
                 ['clock', 'Horaires', settingLoc('hours')],
