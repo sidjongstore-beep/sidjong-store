@@ -117,11 +117,15 @@
     if (mBadge) mBadge.textContent = String(cartCount() || '');
   }
 
+  // Matches the server's per-product limit for one order
+  const MAX_QTY_PER_PRODUCT = 10;
+
   function addToCart(product, qty = 1, openDrawer = true) {
     if (!product || product.stock <= 0) return;
+    const cap = Math.min(product.stock, MAX_QTY_PER_PRODUCT);
     const existing = state.cart.find((i) => i.product_id === product.id);
     if (existing) {
-      existing.qty = Math.min(product.stock, existing.qty + qty);
+      existing.qty = Math.min(cap, existing.qty + qty);
       existing.price_xof = product.price_xof;
       existing.name = product.name;
       existing.name_es = product.name_es || product.name;
@@ -135,7 +139,7 @@
         name_es: product.name_es || product.name,
         price_xof: product.price_xof,
         image_url: product.image_url,
-        qty: Math.min(product.stock, qty),
+        qty: Math.min(cap, qty),
         max_stock: product.stock,
       });
     }
@@ -150,7 +154,7 @@
     const item = state.cart[idx];
     const nextQty = item.qty + delta;
     if (nextQty <= 0) state.cart.splice(idx, 1);
-    else item.qty = item.max_stock ? Math.min(item.max_stock, nextQty) : nextQty;
+    else item.qty = Math.min(item.max_stock || MAX_QTY_PER_PRODUCT, MAX_QTY_PER_PRODUCT, nextQty);
     saveCart();
     renderCartDrawer();
     if (window.location.pathname === '/cart') renderCartPage();
@@ -988,7 +992,7 @@
       qtyInput.value = String(qty);
     });
     document.getElementById('detail-qty-inc')?.addEventListener('click', () => {
-      qty = Math.min(Math.max(1, p.stock), qty + 1);
+      qty = Math.min(Math.max(1, Math.min(p.stock, MAX_QTY_PER_PRODUCT)), qty + 1);
       qtyInput.value = String(qty);
     });
     document.getElementById('detail-add-btn')?.addEventListener('click', () => addToCart(p, qty, true));
@@ -1363,7 +1367,8 @@
       } else {
         box.style.background = 'var(--red-soft)';
         box.style.color = 'var(--red)';
-        box.textContent = 'Erreur lors de l’envoi.';
+        const data = await res.json().catch(() => ({}));
+        box.textContent = res.status === 429 && data.error ? data.error : 'Erreur lors de l’envoi.';
       }
     });
   }

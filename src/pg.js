@@ -17,7 +17,11 @@ function getPool() {
   url.searchParams.delete('sslmode'); // the ssl option below decides
   const local = ['localhost', '127.0.0.1'].includes(url.hostname);
   // Supabase signs with its own CA: set DATABASE_CA to its certificate to also verify it
-  const ca = process.env.DATABASE_CA;
+  // Accepts the PEM as-is or pasted on one line with literal "\n"
+  const ca = process.env.DATABASE_CA?.replace(/\\n/g, '\n').trim() || '';
+  if (!local && !ca) {
+    console.warn('[SIDJONG database] DATABASE_CA is not set: the TLS connection is encrypted but the server certificate is not verified');
+  }
   pool = new Pool({
     connectionString: url.toString(),
     max: 3,

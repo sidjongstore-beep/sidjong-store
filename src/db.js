@@ -142,20 +142,33 @@ const LOCK_DOWN = ['users', 'sessions', 'categories', 'products', 'delivery_zone
   .map((t) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY;`)
   .join('\n');
 
+// Tables added after the first release; safe to run on every start
+const MIGRATIONS = `
+    CREATE TABLE IF NOT EXISTS rate_limits (
+      key TEXT PRIMARY KEY,
+      count INTEGER NOT NULL DEFAULT 0,
+      reset_at BIGINT NOT NULL
+    );
+    ALTER TABLE rate_limits ENABLE ROW LEVEL SECURITY;
+`;
+
 let ready;
 
 // Creates the tables and starting data the first time the store runs
 function initDatabase() {
   ready ||= (async () => {
     const exists = async (q) => (await q.prepare("SELECT to_regclass('public.sidjong_meta') IS NOT NULL AS ok").get()).ok;
-    if (await exists(db)) return;
+    const migrated = async (q) => (await q.prepare("SELECT to_regclass('public.rate_limits') IS NOT NULL AS ok").get()).ok;
+    if ((await exists(db)) && (await migrated(db))) return;
     await db.tx(async (t) => {
       await t.exec('SELECT pg_advisory_xact_lock(727001)');
-      if (await exists(t)) return;
-      await t.exec(SCHEMA);
-      await t.exec(LOCK_DOWN);
-      await seedIfEmpty(t);
-      await t.exec('INSERT INTO sidjong_meta (version) VALUES (1)');
+      if (!(await exists(t))) {
+        await t.exec(SCHEMA);
+        await t.exec(LOCK_DOWN);
+        await seedIfEmpty(t);
+        await t.exec('INSERT INTO sidjong_meta (version) VALUES (1)');
+      }
+      if (!(await migrated(t))) await t.exec(MIGRATIONS);
     });
   })().catch((err) => {
     ready = undefined; // try again on the next request
