@@ -138,6 +138,35 @@ async function rateLimited(req, res, bucket, rules) {
   return false;
 }
 
+// Orders still "pending" and unpaid after this long are cancelled and their stock returned.
+// Confirming an order (or marking it paid) in the admin panel keeps it.
+const ORDER_EXPIRY_HOURS = 48;
+const EXPIRY_CHECK_MS = 5 * 60 * 1000;
+let lastExpiryCheck = 0;
+
+async function expireStaleOrders() {
+  if (Date.now() - lastExpiryCheck < EXPIRY_CHECK_MS) return;
+  lastExpiryCheck = Date.now();
+  await db.tx(async (t) => {
+    // SKIP LOCKED lets parallel instances share the work without returning stock twice
+    const stale = await t.prepare(`
+      SELECT id, items_json FROM orders
+      WHERE order_status = 'pending' AND payment_status = 'pending'
+        AND created_at < to_char(now() AT TIME ZONE 'utc' - interval '${ORDER_EXPIRY_HOURS} hours', 'YYYY-MM-DD HH24:MI:SS')
+      ORDER BY id
+      LIMIT 50
+      FOR UPDATE SKIP LOCKED
+    `).all();
+    for (const order of stale) {
+      for (const item of safeJsonParse(order.items_json, [])) {
+        await t.prepare(`UPDATE products SET stock = stock + ?, updated_at = ${NOW} WHERE id = ?`).run(item.qty, item.product_id);
+      }
+      await t.prepare(`UPDATE orders SET order_status = 'cancelled', updated_at = ${NOW} WHERE id = ?`).run(order.id);
+    }
+    if (stale.length) console.log(`[SIDJONG] Cancelled ${stale.length} unpaid order(s) older than ${ORDER_EXPIRY_HOURS}h`);
+  });
+}
+
 const HOUR_MS = 60 * 60 * 1000;
 const MAX_QTY_PER_PRODUCT = 10;
 const MAX_UNITS_PER_ORDER = 30;
@@ -314,7 +343,10 @@ async function handler(req, res) {
     const pathname = urlObj.pathname;
     const method = req.method;
 
-    if (pathname.startsWith('/api/') && pathname !== '/api/health') await initDatabase();
+    if (pathname.startsWith('/api/') && pathname !== '/api/health') {
+      await initDatabase();
+      await expireStaleOrders().catch((err) => console.error('[SIDJONG order expiry]', err.message));
+    }
 
     // ─── PUBLIC API ──────────────────────────────────────────────
     if (pathname === '/api/health' && method === 'GET') {

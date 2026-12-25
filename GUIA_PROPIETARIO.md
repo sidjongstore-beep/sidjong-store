@@ -68,6 +68,7 @@ Productos, pedidos y ajustes no se borran.
   - **Estado del pago:** Pendiente / Pagado / Fallido / Reembolsado.
   - **Referencia Wave / Orange Money.**
 - Al **cancelar** un pedido, sus artículos vuelven al stock. Si lo reactivas, se descuentan de nuevo (solo si hay unidades suficientes).
+- Los pedidos que siguen en **Pendiente** y sin pagar después de **48 horas** se cancelan solos y su stock vuelve a la tienda. Para conservar un pedido (por ejemplo, uno contra entrega que vas a enviar), cámbialo a **Confirmado** o marca el pago como **Pagado**.
 - Usa el botón verde **WhatsApp al cliente** para abrir un chat directo con el mensaje ya preparado.
 
 ### 🚚 Configurar zonas y tarifas de envío (`Zonas de envío`)
