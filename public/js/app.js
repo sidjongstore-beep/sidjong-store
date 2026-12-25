@@ -546,7 +546,10 @@
     state.allProducts = data.products || [];
     const all = state.allProducts;
     const prodMap = new Map(all.map((p) => [p.id, p]));
-    const parents = state.categories.filter((c) => !c.parent_id);
+    // Featured categories go first on the home page
+    const parents = state.categories.filter((c) => !c.parent_id).sort((x, y) => (y.is_featured || 0) - (x.is_featured || 0));
+    const collections = (state.collections || []).map((c) => ({ ...c, list: all.filter((p) => c.product_ids.includes(p.id)) }));
+    const collHref = (c) => `/shop?collection=${encodeURIComponent(c.slug)}`;
 
     const isOffer = (p) => p.is_offer || (p.compare_price_xof && p.compare_price_xof > p.price_xof);
     const featured = all.filter((p) => p.is_featured);
@@ -620,8 +623,9 @@
           ${parents.map((c) => tile(catHref(c), catIcon(c), loc(c, 'name'))).join('')}
         </nav>
         <section><div class="m-head"><h2>${esc(settingLoc('tagline'))}</h2></div>
-          <div class="cat-grid">${parents.map((c) => `<a href="${catHref(c)}" data-nav="${catHref(c)}" class="cat-card"><img src="${esc(safeImg(c.image_url))}" alt="" loading="lazy" /><span>${esc(loc(c, 'name'))}</span></a>`).join('')}</div>
+          <div class="cat-grid">${parents.map((c) => `<a href="${catHref(c)}" data-nav="${catHref(c)}" class="cat-card${c.is_featured ? ' featured' : ''}"><img src="${esc(safeImg(c.image_url))}" alt="" loading="lazy" /><span>${esc(loc(c, 'name'))}</span></a>`).join('')}</div>
         </section>
+        ${collections.map((c) => mGrid(loc(c, 'name'), c.list, collHref(c))).join('')}
         ${mGrid(t('nav_new'), fresh.length ? fresh : all, '/shop?filter=new')}
         ${deliveryBanner}
         ${mGrid(t('nav_offers'), offers, '/shop?filter=offer')}
@@ -667,12 +671,14 @@
           </div>
           <div class="cat-grid">
             ${parents.map((c) => `
-              <a href="${catHref(c)}" data-nav="${catHref(c)}" class="cat-card">
+              <a href="${catHref(c)}" data-nav="${catHref(c)}" class="cat-card${c.is_featured ? ' featured' : ''}">
                 <img src="${esc(safeImg(c.image_url))}" alt="" loading="lazy" />
                 <span>${esc(loc(c, 'name'))}</span>
               </a>`).join('')}
           </div>
         </section>
+
+        ${collections.map((c) => row(loc(c, 'name'), c.list, collHref(c))).join('')}
 
         <section class="block promo-pair">
           ${promo(t('nav_new'), t('promo_new_sub'), '/shop?filter=new', fresh[0]?.image_url)}
@@ -740,6 +746,7 @@
     const params = new URLSearchParams(window.location.search);
     const activeCat = params.get('category') || '';
     const activeSub = params.get('subcategory') || '';
+    const activeColl = params.get('collection') || '';
     const activeFilter = params.get('filter') || '';
     const activeQ = params.get('q') || '';
     const activeSort = params.get('sort') || 'featured';
@@ -749,6 +756,7 @@
     const apiParams = new URLSearchParams();
     if (activeCat) apiParams.set('category', activeCat);
     if (activeSub) apiParams.set('subcategory', activeSub);
+    if (activeColl) apiParams.set('collection', activeColl);
     if (activeFilter) apiParams.set('filter', activeFilter);
     if (activeQ) apiParams.set('q', activeQ);
     if (activeSort) apiParams.set('sort', activeSort);
@@ -767,14 +775,14 @@
       const next = new URLSearchParams(window.location.search);
       if (val) next.set(key, val);
       else next.delete(key);
-      if (key === 'category') next.delete('subcategory');
+      if (key === 'category') { next.delete('subcategory'); next.delete('collection'); }
       navigate(`/shop${next.toString() ? '?' + next.toString() : ''}`);
     };
 
     root.innerHTML = `
       <section class="page-hero-mini">
         <div class="container">
-          <h1 class="display">${esc(currentCatObj ? loc(currentCatObj, 'name') : t('shop_title'))}</h1>
+          <h1 class="display">${esc(loc((state.collections || []).find((c) => c.slug === activeColl) || currentCatObj, 'name') || t('shop_title'))}</h1>
           <p>${esc(currentCatObj && loc(currentCatObj, 'description') ? loc(currentCatObj, 'description') : t('shop_sub'))}</p>
         </div>
       </section>
@@ -1441,6 +1449,7 @@
     const data = await res.json();
     state.settings = data.settings || {};
     state.categories = data.categories || [];
+    state.collections = data.collections || [];
     state.zones = data.delivery_zones || [];
 
     applyShellTranslations();

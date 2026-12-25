@@ -303,6 +303,18 @@ async function saveEnglish(table, id, body, fields) {
   }
 }
 
+async function getCollections(onlyActive) {
+  const rows = await db
+    .prepare(`SELECT * FROM collections ${onlyActive ? 'WHERE is_active = 1' : ''} ORDER BY sort_order ASC, id ASC`)
+    .all();
+  return rows.map(({ product_ids_json, ...c }) => ({ ...c, is_active: Boolean(c.is_active), product_ids: safeJsonParse(product_ids_json, []) }));
+}
+
+async function saveFeatured(id, body) {
+  if (body.is_featured === undefined) return;
+  await db.prepare('UPDATE categories SET is_featured = ? WHERE id = ?').run(body.is_featured ? 1 : 0, id);
+}
+
 async function getSettingsMap() {
   const rows = await db.prepare('SELECT key, value FROM settings').all();
   const map = {};
@@ -392,7 +404,7 @@ async function handler(req, res) {
         .all())
         .map((z) => ({ ...z, is_active: Boolean(z.is_active) }));
 
-      return sendJson(res, 200, { settings, categories, delivery_zones: zones });
+      return sendJson(res, 200, { settings, categories, delivery_zones: zones, collections: await getCollections(true) });
     }
 
     if (pathname === '/api/categories' && method === 'GET') {
@@ -424,6 +436,13 @@ async function handler(req, res) {
       if (catSlug && catSlug !== 'all') {
         where.push('(c.slug = ? OR sc.slug = ? OR CAST(c.id AS TEXT) = ?)');
         params.push(catSlug, catSlug, catSlug);
+      }
+      const collSlug = urlObj.searchParams.get('collection') || '';
+      if (collSlug) {
+        const found = (await getCollections(true)).find((c) => c.slug === collSlug);
+        const ids = found && found.product_ids.length ? found.product_ids : [0];
+        where.push(`p.id IN (${ids.map(() => '?').join(', ')})`);
+        params.push(...ids);
       }
       if (subSlug) {
         where.push('(sc.slug = ? OR CAST(sc.id AS TEXT) = ?)');
@@ -869,6 +888,7 @@ async function handler(req, res) {
           body.is_active === false ? 0 : 1
         );
       await saveEnglish('categories', info.lastInsertRowid, body, ['name', 'description']);
+      await saveFeatured(info.lastInsertRowid, body);
       const created = await db.prepare('SELECT * FROM categories WHERE id = ?').get(info.lastInsertRowid);
       return sendJson(res, 201, { category: { ...created, is_active: Boolean(created.is_active) } });
     }
@@ -907,6 +927,7 @@ async function handler(req, res) {
         id
       );
       await saveEnglish('categories', id, body, ['name', 'description']);
+      await saveFeatured(id, body);
       const updated = await db.prepare('SELECT * FROM categories WHERE id = ?').get(id);
       return sendJson(res, 200, { category: { ...updated, is_active: Boolean(updated.is_active) } });
     }
@@ -1140,6 +1161,32 @@ async function handler(req, res) {
     }
 
     // Admin delivery zones CRUD
+    const collMatch = pathname.match(/^\/api\/admin\/collections(?:\/(\d+))?$/);
+    if (collMatch) {
+      if (!(await requireAdmin(req, res))) return;
+      const id = collMatch[1] ? Number(collMatch[1]) : null;
+      if (method === 'GET' && !id) return sendJson(res, 200, { collections: await getCollections(false) });
+      if (method === 'DELETE' && id) {
+        await db.prepare('DELETE FROM collections WHERE id = ?').run(id);
+        return sendJson(res, 200, { ok: true });
+      }
+      if ((method === 'POST' && !id) || (method === 'PUT' && id)) {
+        const body = await readJson(req);
+        const name = String(body.name || '').trim();
+        if (!name) return sendError(res, 400, 'Collection name is required');
+        const ids = (Array.isArray(body.product_ids) ? body.product_ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+        const values = [name, String(body.name_es || '').trim(), String(body.name_en || '').trim(), JSON.stringify(ids), Math.round(Number(body.sort_order) || 0), body.is_active === false ? 0 : 1];
+        if (id) {
+          await db.prepare('UPDATE collections SET name = ?, name_es = ?, name_en = ?, product_ids_json = ?, sort_order = ?, is_active = ? WHERE id = ?').run(...values, id);
+        } else {
+          const slug = await makeUniqueSlug('collections', name);
+          await db.prepare('INSERT INTO collections (name, name_es, name_en, product_ids_json, sort_order, is_active, slug) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id').run(...values, slug);
+        }
+        return sendJson(res, 200, { ok: true });
+      }
+      return sendError(res, 405, 'Method not allowed');
+    }
+
     if (pathname === '/api/admin/zones' && method === 'GET') {
       const admin = await requireAdmin(req, res);
       if (!admin) return;

@@ -279,6 +279,29 @@ async function applyNewCategories() {
   });
 }
 
+// Phase 3: collections and featured categories
+async function addCollections() {
+  const done = await db.prepare("SELECT to_regclass('public.collections') IS NOT NULL AS ok").get();
+  if (done.ok) return;
+  await db.tx(async (t) => {
+    await t.exec('SELECT pg_advisory_xact_lock(727001)');
+    await t.exec(`
+      ALTER TABLE categories ADD COLUMN IF NOT EXISTS is_featured INTEGER NOT NULL DEFAULT 0;
+      CREATE TABLE IF NOT EXISTS collections (
+        id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        slug TEXT UNIQUE NOT NULL,
+        name TEXT NOT NULL,
+        name_es TEXT DEFAULT '',
+        name_en TEXT DEFAULT '',
+        product_ids_json TEXT NOT NULL DEFAULT '[]',
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        is_active INTEGER NOT NULL DEFAULT 1
+      );
+      ALTER TABLE collections ENABLE ROW LEVEL SECURITY;
+    `);
+  });
+}
+
 let ready;
 
 // Creates the tables and starting data the first time the store runs
@@ -297,6 +320,7 @@ function initDatabase() {
       if (!(await migrated(t))) await t.exec(MIGRATIONS);
     });
     await addEnglish();
+    await addCollections();
     await applyNewCategories();
     await replacePlaceholderSettings();
   })().catch((err) => {

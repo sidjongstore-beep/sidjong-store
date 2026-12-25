@@ -115,6 +115,7 @@ h1,h2{font-family:var(--wide);letter-spacing:-.01em;line-height:1.05}
 .cat-card{display:flex;flex-direction:column;justify-content:space-between;background:var(--tile);border-radius:6px;overflow:hidden;font-weight:700}
 .cat-card img{width:100%;aspect-ratio:1;object-fit:cover}
 .cat-card span{padding:4px 16px 16px}
+.cat-grid .cat-card.featured{outline:3px solid #e4ee6b;outline-offset:-3px}
 
 .promo-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .promo-card{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--cream);border-radius:8px;padding:16px 20px;min-width:0}

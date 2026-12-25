@@ -679,6 +679,76 @@
         renderCategories();
       })
     );
+    await renderCollections(content);
+  }
+
+  async function renderCollections(content) {
+    const { collections } = await api('/api/admin/collections');
+    const { products } = await api('/api/admin/products');
+    const panel = document.createElement('div');
+    panel.className = 'panel';
+    panel.innerHTML = `
+      <div class="panel-head">
+        <div><h3>Colecciones</h3><small style="color:var(--muted);">Grupos de productos de cualquier categoría que aparecen en la portada.</small></div>
+        <button type="button" class="btn btn-primary" data-new>+ Añadir colección</button>
+      </div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Nombre</th><th>Orden</th><th>Productos</th><th>Estado</th><th>Acciones</th></tr></thead>
+        <tbody>${collections.map((c) => `<tr>
+          <td><strong>${esc(c.name)}</strong></td><td>${c.sort_order}</td><td>${c.product_ids.length}</td>
+          <td><span class="pill ${c.is_active ? 'pill-green' : 'pill-red'}">${c.is_active ? 'Visible' : 'Oculta'}</span></td>
+          <td><button type="button" class="btn btn-outline btn-sm" data-edit="${c.id}">Editar</button>
+              <button type="button" class="btn btn-danger btn-sm" data-del="${c.id}">Eliminar</button></td>
+        </tr>`).join('') || '<tr><td colspan="5">Todavía no hay colecciones.</td></tr>'}</tbody>
+      </table></div>`;
+    content.appendChild(panel);
+    panel.querySelector('[data-new]').addEventListener('click', () => openCollectionModal(null, products));
+    panel.querySelectorAll('[data-edit]').forEach((b) =>
+      b.addEventListener('click', () => openCollectionModal(collections.find((c) => c.id === Number(b.dataset.edit)), products)));
+    panel.querySelectorAll('[data-del]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        if (!confirm('¿Eliminar esta colección? Los productos no se borran.')) return;
+        await api(`/api/admin/collections/${b.dataset.del}`, { method: 'DELETE' });
+        toast('Colección eliminada');
+        renderCategories();
+      }));
+  }
+
+  function openCollectionModal(coll, products) {
+    const field = (id, label, value, extra = '') =>
+      `<div class="field"><label>${label}</label><input id="${id}" value="${esc(value)}" ${extra} /></div>`;
+    openModal(coll ? 'Editar colección' : 'Nueva colección', `
+      <form id="coll-form">
+        <div class="form-grid">
+          ${field('co-name', 'Nombre (Francés) *', coll?.name || '', 'required')}
+          ${field('co-es', 'Nombre (Español)', coll?.name_es || '')}
+          ${field('co-en', 'Nombre (Inglés)', coll?.name_en || '')}
+          ${field('co-order', 'Orden', coll?.sort_order ?? 0, 'type="number"')}
+        </div>
+        <p><strong>Productos de la colección</strong></p>
+        <div style="max-height:220px;overflow:auto;margin-bottom:12px;">
+          ${products.map((p) => `<label style="display:block;padding:4px 0;"><input type="checkbox" name="co-prod" value="${p.id}" ${coll?.product_ids.includes(p.id) ? 'checked' : ''} /> ${esc(p.name)}</label>`).join('')}
+        </div>
+        <div class="check-row"><label><input type="checkbox" id="co-active" ${coll?.is_active !== false ? 'checked' : ''} /> Visible en la web</label></div>
+        <div style="display:flex;justify-content:flex-end;"><button type="submit" class="btn btn-primary">Guardar</button></div>
+      </form>`);
+    const value = (id) => document.getElementById(id).value.trim();
+    document.getElementById('coll-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = {
+        name: value('co-name'), name_es: value('co-es'), name_en: value('co-en'), sort_order: Number(value('co-order') || 0),
+        is_active: document.getElementById('co-active').checked,
+        product_ids: [...document.querySelectorAll('input[name="co-prod"]:checked')].map((i) => Number(i.value)),
+      };
+      try {
+        await api(`/api/admin/collections${coll ? `/${coll.id}` : ''}`, { method: coll ? 'PUT' : 'POST', body: JSON.stringify(payload) });
+        toast('Colección guardada');
+        closeModal();
+        renderCategories();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    });
   }
 
   function openCategoryModal(cat) {
@@ -717,6 +787,7 @@
         </div>
         <div class="check-row">
           <label><input type="checkbox" id="cf-active" ${cat?.is_active !== false ? 'checked' : ''} /> Activa y visible en la web</label>
+          <label><input type="checkbox" id="cf-featured" ${cat?.is_featured ? 'checked' : ''} /> Destacada (primero en la portada)</label>
         </div>
         <div style="display:flex;justify-content:flex-end;gap:10px;">
           <button type="button" class="btn btn-outline" id="cf-cancel">Cancelar</button>
@@ -753,6 +824,7 @@
         description_en: document.getElementById('cf-desc-en').value.trim(),
         image_url: imgInput.value.trim(),
         is_active: document.getElementById('cf-active').checked,
+        is_featured: document.getElementById('cf-featured').checked,
       };
       if (isEdit) await api(`/api/admin/categories/${cat.id}`, { method: 'PUT', body: JSON.stringify(payload) });
       else await api('/api/admin/categories', { method: 'POST', body: JSON.stringify(payload) });
