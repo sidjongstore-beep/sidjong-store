@@ -142,21 +142,55 @@ const LOCK_DOWN = ['users', 'sessions', 'categories', 'products', 'delivery_zone
   .map((t) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY;`)
   .join('\n');
 
+// Tables added after the first release; safe to run on every start
+const MIGRATIONS = `
+    CREATE TABLE IF NOT EXISTS rate_limits (
+      key TEXT PRIMARY KEY,
+      count INTEGER NOT NULL DEFAULT 0,
+      reset_at BIGINT NOT NULL
+    );
+    ALTER TABLE rate_limits ENABLE ROW LEVEL SECURITY;
+`;
+
+// The store's real contact details replace the first-release placeholders.
+// Only values still equal to the placeholder change, so edits made in the admin panel are kept.
+const PLACEHOLDER_UPDATES = [
+  ['whatsapp_number', '221770000000', '221785961479'],
+  ['phone_display', '+221 77 000 00 00', '+221 78 596 14 79'],
+  ['wave_number', '+221 77 000 00 00', '+221 78 596 14 79'],
+  ['orange_money_number', '+221 77 000 00 00', '+221 78 596 14 79'],
+  ['instagram_url', 'https://instagram.com/sidjong.sn', 'https://www.instagram.com/sidjongstore'],
+  ['tiktok_url', 'https://tiktok.com/@sidjong.sn', 'https://www.tiktok.com/@sidjong.store'],
+  ['facebook_url', 'https://facebook.com/sidjong.sn', ''],
+];
+
+async function replacePlaceholderSettings() {
+  const rows = PLACEHOLDER_UPDATES.map(() => '(?, ?, ?)').join(', ');
+  await db.prepare(`
+    UPDATE settings AS s SET value = v.next
+    FROM (VALUES ${rows}) AS v(key, old, next)
+    WHERE s.key = v.key AND s.value = v.old
+  `).run(...PLACEHOLDER_UPDATES.flat());
+}
+
 let ready;
 
 // Creates the tables and starting data the first time the store runs
 function initDatabase() {
   ready ||= (async () => {
     const exists = async (q) => (await q.prepare("SELECT to_regclass('public.sidjong_meta') IS NOT NULL AS ok").get()).ok;
-    if (await exists(db)) return;
-    await db.tx(async (t) => {
+    const migrated = async (q) => (await q.prepare("SELECT to_regclass('public.rate_limits') IS NOT NULL AS ok").get()).ok;
+    if (!((await exists(db)) && (await migrated(db)))) await db.tx(async (t) => {
       await t.exec('SELECT pg_advisory_xact_lock(727001)');
-      if (await exists(t)) return;
-      await t.exec(SCHEMA);
-      await t.exec(LOCK_DOWN);
-      await seedIfEmpty(t);
-      await t.exec('INSERT INTO sidjong_meta (version) VALUES (1)');
+      if (!(await exists(t))) {
+        await t.exec(SCHEMA);
+        await t.exec(LOCK_DOWN);
+        await seedIfEmpty(t);
+        await t.exec('INSERT INTO sidjong_meta (version) VALUES (1)');
+      }
+      if (!(await migrated(t))) await t.exec(MIGRATIONS);
     });
+    await replacePlaceholderSettings();
   })().catch((err) => {
     ready = undefined; // try again on the next request
     throw err;
@@ -182,16 +216,16 @@ async function seedIfEmpty(db) {
     store_name: 'SIDJONG',
     tagline_fr: 'Achetez • Gagnez du temps • En toute confiance',
     tagline_es: 'Compra • Ahorra tiempo • Con total confianza',
-    whatsapp_number: '221770000000',
-    phone_display: '+221 77 000 00 00',
+    whatsapp_number: '221785961479',
+    phone_display: '+221 78 596 14 79',
     email: 'contact@sidjong.sn',
     address_fr: 'Dakar, Sénégal — Livraison dans tout le pays',
     address_es: 'Dakar, Senegal — Envíos a todo el país',
     hours_fr: 'Lun - Sam : 09h00 - 20h00 · Dim : 10h00 - 17h00',
     hours_es: 'Lun - Sáb: 09:00 - 20:00 · Dom: 10:00 - 17:00',
-    wave_number: '+221 77 000 00 00',
+    wave_number: '+221 78 596 14 79',
     wave_name: 'SIDJONG BOUTIQUE',
-    orange_money_number: '+221 77 000 00 00',
+    orange_money_number: '+221 78 596 14 79',
     orange_money_code: '#144*391#',
     hero_badge_fr: 'Livraison express à Dakar & partout au Sénégal',
     hero_badge_es: 'Envío exprés en Dakar y todo Senegal',
@@ -203,9 +237,9 @@ async function seedIfEmpty(db) {
     hero_cta_es: 'Explorar la tienda',
     promo_bar_fr: 'Livraison GRATUITE à Dakar dès 50 000 FCFA · Paiement Wave, Orange Money & à la livraison',
     promo_bar_es: 'Envío GRATIS en Dakar desde 50.000 FCFA · Pago Wave, Orange Money y contra entrega',
-    instagram_url: 'https://instagram.com/sidjong.sn',
-    facebook_url: 'https://facebook.com/sidjong.sn',
-    tiktok_url: 'https://tiktok.com/@sidjong.sn',
+    instagram_url: 'https://www.instagram.com/sidjongstore',
+    facebook_url: '',
+    tiktok_url: 'https://www.tiktok.com/@sidjong.store',
     currency: 'FCFA',
   };
 

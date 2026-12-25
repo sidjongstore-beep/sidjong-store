@@ -755,6 +755,30 @@
   }
 
   // ─── 4. Orders Management ────────────────────────────────────
+  function expiryState(expiresAt) {
+    const left = expiresAt - Date.now();
+    if (left <= 0) return ['Se cancela en breve', 'pill-red'];
+    const hours = Math.floor(left / 3600000);
+    const minutes = Math.floor((left % 3600000) / 60000);
+    const label = hours ? `Caduca en ${hours} h ${String(minutes).padStart(2, '0')} min` : `Caduca en ${Math.max(1, minutes)} min`;
+    return [label, hours < 12 ? 'pill-red' : 'pill-amber'];
+  }
+
+  function expiryPill(expiresAt) {
+    const [label, cls] = expiryState(expiresAt);
+    return `<span class="pill ${cls} expiry-pill" data-expires="${Number(expiresAt)}">${label}</span>`;
+  }
+
+  // One timer keeps every visible countdown current
+  setInterval(() => {
+    document.querySelectorAll('[data-expires]').forEach((el) => {
+      const [label, cls] = expiryState(Number(el.dataset.expires));
+      el.textContent = label;
+      el.classList.toggle('pill-red', cls === 'pill-red');
+      el.classList.toggle('pill-amber', cls === 'pill-amber');
+    });
+  }, 30000);
+
   async function renderOrders() {
     const query = state.orderFilter ? `?status=${encodeURIComponent(state.orderFilter)}` : '';
     const data = await api(`/api/admin/orders${query}`);
@@ -793,7 +817,7 @@
                         <td>${esc(o.zone_name)}<br><small style="color:var(--muted);">${esc(o.address)}</small></td>
                         <td>${esc(PAY_METHOD_LABELS[o.payment_method] || o.payment_method)}<br><span class="pill ${pCls}" style="margin-top:4px;">${pLbl}</span></td>
                         <td><strong>${esc(fcfa(o.total_xof))}</strong></td>
-                        <td><span class="pill ${sCls}">${sLbl}</span></td>
+                        <td><span class="pill ${sCls}">${sLbl}</span>${o.expires_at ? `<br>${expiryPill(o.expires_at)}` : ''}</td>
                         <td><button type="button" class="btn btn-navy btn-sm" data-view-order="${o.id}">Gestionar</button></td>
                       </tr>`;
                     })
@@ -821,6 +845,11 @@
       `Pedido ${o.order_number}`,
       `
       <div style="display:grid;gap:14px;">
+        ${o.expires_at ? `
+        <div class="expiry-note">
+          ${expiryPill(o.expires_at)}
+          <span>Si sigue pendiente y sin pagar, se cancelará solo y el stock volverá a la tienda. Cámbialo a <strong>Confirmado</strong> o marca el pago como <strong>Pagado</strong> para conservarlo.</span>
+        </div>` : ''}
         <div style="background:var(--bg);padding:14px;border-radius:12px;font-size:0.9rem;">
           <strong>Cliente:</strong> ${esc(o.customer_name)} · ${esc(o.customer_phone)} ${o.customer_email ? `· ${esc(o.customer_email)}` : ''}<br>
           <strong>Entrega:</strong> ${esc(o.zone_name)} — ${esc(o.address)} (${esc(o.city)})<br>
@@ -1040,6 +1069,9 @@
           <div class="field"><label>Titular cuenta Wave</label><input name="wave_name" value="${esc(s.wave_name || '')}" /></div>
           <div class="field"><label>Número Orange Money</label><input name="orange_money_number" value="${esc(s.orange_money_number || '')}" /></div>
           <div class="field"><label>Código USSD Orange Money</label><input name="orange_money_code" value="${esc(s.orange_money_code || '')}" /></div>
+          <div class="field"><label>Instagram (enlace)</label><input name="instagram_url" type="url" value="${esc(s.instagram_url || '')}" placeholder="https://www.instagram.com/..." /></div>
+          <div class="field"><label>TikTok (enlace)</label><input name="tiktok_url" type="url" value="${esc(s.tiktok_url || '')}" placeholder="https://www.tiktok.com/@..." /></div>
+          <div class="field"><label>Facebook (enlace, vacío para ocultarlo)</label><input name="facebook_url" type="url" value="${esc(s.facebook_url || '')}" placeholder="https://www.facebook.com/..." /></div>
           <div class="field full"><label>Barra superior promocional (FR)</label><input name="promo_bar_fr" value="${esc(s.promo_bar_fr || '')}" /></div>
           <div class="field full"><label>Barra superior promocional (ES)</label><input name="promo_bar_es" value="${esc(s.promo_bar_es || '')}" /></div>
           <div class="field full"><label>Titular Hero principal (FR)</label><input name="hero_title_fr" value="${esc(s.hero_title_fr || '')}" /></div>

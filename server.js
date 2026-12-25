@@ -109,6 +109,69 @@ function clientAddress(req) {
   return req.socket.remoteAddress || 'unknown';
 }
 
+// Fixed-window counters kept in the database so every serverless instance shares them.
+// Many customers in Senegal share one mobile-carrier address, so address limits stay generous.
+async function overLimit(key, max, windowMs) {
+  const now = Date.now();
+  const row = await db.prepare(`
+    INSERT INTO rate_limits (key, count, reset_at) VALUES (?, 1, ?)
+    ON CONFLICT (key) DO UPDATE SET
+      count = CASE WHEN rate_limits.reset_at <= ? THEN 1 ELSE rate_limits.count + 1 END,
+      reset_at = CASE WHEN rate_limits.reset_at <= ? THEN excluded.reset_at ELSE rate_limits.reset_at END
+    RETURNING count, reset_at
+  `).get(key, now + windowMs, now, now);
+  return row.count > max ? Math.max(1, Math.ceil((row.reset_at - now) / 1000)) : 0;
+}
+
+async function rateLimited(req, res, bucket, rules) {
+  const address = clientAddress(req);
+  if (Math.random() < 0.02) {
+    await db.prepare('DELETE FROM rate_limits WHERE reset_at < ?').run(Date.now()).catch(() => {});
+  }
+  for (const [max, windowMs] of rules) {
+    const retryAfter = await overLimit(`${bucket}:${windowMs}:${address}`, max, windowMs);
+    if (retryAfter) {
+      sendJson(res, 429, { error: 'Trop de demandes. Réessayez un peu plus tard.' }, { 'Retry-After': String(retryAfter) });
+      return true;
+    }
+  }
+  return false;
+}
+
+// Orders still "pending" and unpaid after this long are cancelled and their stock returned.
+// Confirming an order (or marking it paid) in the admin panel keeps it.
+const ORDER_EXPIRY_HOURS = 48;
+const EXPIRY_CHECK_MS = 5 * 60 * 1000;
+let lastExpiryCheck = 0;
+
+async function expireStaleOrders() {
+  if (Date.now() - lastExpiryCheck < EXPIRY_CHECK_MS) return;
+  lastExpiryCheck = Date.now();
+  await db.tx(async (t) => {
+    // SKIP LOCKED lets parallel instances share the work without returning stock twice
+    const stale = await t.prepare(`
+      SELECT id, items_json FROM orders
+      WHERE order_status = 'pending' AND payment_status = 'pending'
+        AND created_at < to_char(now() AT TIME ZONE 'utc' - interval '${ORDER_EXPIRY_HOURS} hours', 'YYYY-MM-DD HH24:MI:SS')
+      ORDER BY id
+      LIMIT 50
+      FOR UPDATE SKIP LOCKED
+    `).all();
+    for (const order of stale) {
+      for (const item of safeJsonParse(order.items_json, [])) {
+        await t.prepare(`UPDATE products SET stock = stock + ?, updated_at = ${NOW} WHERE id = ?`).run(item.qty, item.product_id);
+      }
+      await t.prepare(`UPDATE orders SET order_status = 'cancelled', updated_at = ${NOW} WHERE id = ?`).run(order.id);
+    }
+    if (stale.length) console.log(`[SIDJONG] Cancelled ${stale.length} unpaid order(s) older than ${ORDER_EXPIRY_HOURS}h`);
+  });
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+const MAX_QTY_PER_PRODUCT = 10;
+const MAX_UNITS_PER_ORDER = 30;
+const MAX_PENDING_ORDERS_PER_PHONE = 3;
+
 async function getAuthUser(req) {
   const token = getSessionTokenFromRequest(req);
   if (!token) return null;
@@ -216,7 +279,15 @@ function formatOrder(row) {
     items: safeJsonParse(row.items_json, []),
     created_at: row.created_at,
     updated_at: row.updated_at,
+    expires_at: orderExpiresAt(row),
   };
+}
+
+// When expireStaleOrders() will cancel this order (ms since epoch), or null if it is kept
+function orderExpiresAt(row) {
+  if (row.order_status !== 'pending' || row.payment_status !== 'pending') return null;
+  const created = Date.parse(`${String(row.created_at).replace(' ', 'T')}Z`);
+  return Number.isFinite(created) ? created + ORDER_EXPIRY_HOURS * HOUR_MS : null;
 }
 
 async function getSettingsMap() {
@@ -280,7 +351,10 @@ async function handler(req, res) {
     const pathname = urlObj.pathname;
     const method = req.method;
 
-    if (pathname.startsWith('/api/') && pathname !== '/api/health') await initDatabase();
+    if (pathname.startsWith('/api/') && pathname !== '/api/health') {
+      await initDatabase();
+      await expireStaleOrders().catch((err) => console.error('[SIDJONG order expiry]', err.message));
+    }
 
     // ─── PUBLIC API ──────────────────────────────────────────────
     if (pathname === '/api/health' && method === 'GET') {
@@ -419,6 +493,7 @@ async function handler(req, res) {
     }
 
     if (pathname === '/api/orders' && method === 'POST') {
+      if (await rateLimited(req, res, 'order', [[8, HOUR_MS], [20, 24 * HOUR_MS]])) return;
       const body = await readJson(req);
       const customerName = String(body.customer_name || '').trim();
       const customerPhone = String(body.customer_phone || '').trim();
@@ -436,6 +511,41 @@ async function handler(req, res) {
       if (!address || address.length < 3) return sendError(res, 400, 'Delivery address is required');
       if (!VALID_PAYMENT_METHODS.has(paymentMethod)) return sendError(res, 400, 'Invalid payment method');
       if (!rawItems.length) return sendError(res, 400, 'Cart is empty');
+      if (rawItems.length > 30) return sendError(res, 400, 'Too many items in one order');
+      const phoneDigits = customerPhone.replace(/\D/g, '');
+      if (phoneDigits.length < 7 || phoneDigits.length > 15) return sendError(res, 400, 'Valid phone number is required');
+      if (
+        customerName.length > 100 || customerPhone.length > 30 || customerEmail.length > 200 ||
+        address.length > 300 || city.length > 100 || notes.length > 1000 || paymentRef.length > 100
+      ) {
+        return sendError(res, 400, 'One of the fields is too long');
+      }
+
+      // Merge repeated lines so the per-product cap cannot be bypassed
+      const qtyByProduct = new Map();
+      for (const item of rawItems) {
+        const pid = Number(item?.product_id || item?.id) || 0;
+        const qty = Math.max(1, Math.floor(Number(item?.qty || 1)) || 1);
+        qtyByProduct.set(pid, (qtyByProduct.get(pid) || 0) + qty);
+      }
+      let totalUnits = 0;
+      for (const qty of qtyByProduct.values()) {
+        if (qty > MAX_QTY_PER_PRODUCT) {
+          return sendError(res, 400, `Maximum ${MAX_QTY_PER_PRODUCT} unités par produit. Contactez-nous pour une commande en gros.`);
+        }
+        totalUnits += qty;
+      }
+      if (totalUnits > MAX_UNITS_PER_ORDER) {
+        return sendError(res, 400, `Maximum ${MAX_UNITS_PER_ORDER} articles par commande. Contactez-nous pour une commande en gros.`);
+      }
+
+      // Unpaid orders hold stock, so one phone number can only keep a few open at a time
+      const openForPhone = (await db
+        .prepare("SELECT COUNT(*) AS cnt FROM orders WHERE regexp_replace(customer_phone, '\\D', '', 'g') = ? AND order_status = 'pending'")
+        .get(phoneDigits)).cnt;
+      if (openForPhone >= MAX_PENDING_ORDERS_PER_PHONE) {
+        return sendError(res, 429, 'Vous avez déjà des commandes en attente. Nous vous contacterons pour les confirmer avant d’en passer une nouvelle.');
+      }
 
       const zone = await db.prepare('SELECT * FROM delivery_zones WHERE id = ? AND is_active = 1').get(zoneId || 0);
       if (!zone) return sendError(res, 400, 'Please select a valid delivery zone in Senegal');
@@ -447,9 +557,7 @@ async function handler(req, res) {
         const verifiedItems = [];
         let subtotal = 0;
 
-        for (const item of rawItems) {
-          const pid = Number(item.product_id || item.id) || 0;
-          const qty = Math.max(1, Math.min(99, Math.floor(Number(item.qty || 1)) || 1));
+        for (const [pid, qty] of qtyByProduct) {
           const prod = await t.prepare('SELECT * FROM products WHERE id = ? AND is_active = 1').get(pid);
           if (!prod) throw new Error('One of the products in your cart is no longer available.');
           if (prod.stock < qty) throw new Error(`Insufficient stock for "${prod.name}". Available: ${prod.stock}.`);
@@ -523,6 +631,7 @@ async function handler(req, res) {
     }
 
     if (pathname === '/api/contact' && method === 'POST') {
+      if (await rateLimited(req, res, 'contact', [[3, 10 * 60 * 1000], [10, 24 * HOUR_MS]])) return;
       const body = await readJson(req);
       const name = String(body.name || '').trim();
       const phone = String(body.phone || '').trim();
@@ -530,6 +639,9 @@ async function handler(req, res) {
       const subject = String(body.subject || '').trim();
       const message = String(body.message || '').trim();
       if (!name || !message) return sendError(res, 400, 'Name and message are required');
+      if (name.length > 100 || phone.length > 30 || email.length > 200 || subject.length > 200 || message.length > 5000) {
+        return sendError(res, 400, 'Message trop long.');
+      }
 
       const info = await db
         .prepare('INSERT INTO contact_messages (name, phone, email, subject, message) VALUES (?, ?, ?, ?, ?) RETURNING id')
@@ -597,7 +709,11 @@ async function handler(req, res) {
       if (!userRow || !verifyPassword(currentPassword, userRow.password_hash)) {
         return sendError(res, 400, 'Current password is incorrect');
       }
-      await db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(newPassword), admin.id);
+      await db.tx(async (t) => {
+        await t.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(newPassword), admin.id);
+        // Sign out every other device; this one keeps its session
+        await t.prepare('DELETE FROM sessions WHERE user_id = ? AND token <> ?').run(admin.id, admin.token);
+      });
       return sendJson(res, 200, { ok: true });
     }
 

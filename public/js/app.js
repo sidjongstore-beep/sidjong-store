@@ -70,7 +70,7 @@
   }
 
   function waLink(message = '') {
-    const phone = String(state.settings.whatsapp_number || '221770000000').replace(/\D/g, '');
+    const phone = String(state.settings.whatsapp_number || '221785961479').replace(/\D/g, '');
     const text = encodeURIComponent(
       message || (state.lang === 'es'
         ? 'Hola SIDJONG, tengo una consulta sobre vuestra tienda.'
@@ -117,11 +117,15 @@
     if (mBadge) mBadge.textContent = String(cartCount() || '');
   }
 
+  // Matches the server's per-product limit for one order
+  const MAX_QTY_PER_PRODUCT = 10;
+
   function addToCart(product, qty = 1, openDrawer = true) {
     if (!product || product.stock <= 0) return;
+    const cap = Math.min(product.stock, MAX_QTY_PER_PRODUCT);
     const existing = state.cart.find((i) => i.product_id === product.id);
     if (existing) {
-      existing.qty = Math.min(product.stock, existing.qty + qty);
+      existing.qty = Math.min(cap, existing.qty + qty);
       existing.price_xof = product.price_xof;
       existing.name = product.name;
       existing.name_es = product.name_es || product.name;
@@ -135,7 +139,7 @@
         name_es: product.name_es || product.name,
         price_xof: product.price_xof,
         image_url: product.image_url,
-        qty: Math.min(product.stock, qty),
+        qty: Math.min(cap, qty),
         max_stock: product.stock,
       });
     }
@@ -150,7 +154,7 @@
     const item = state.cart[idx];
     const nextQty = item.qty + delta;
     if (nextQty <= 0) state.cart.splice(idx, 1);
-    else item.qty = item.max_stock ? Math.min(item.max_stock, nextQty) : nextQty;
+    else item.qty = Math.min(item.max_stock || MAX_QTY_PER_PRODUCT, MAX_QTY_PER_PRODUCT, nextQty);
     saveCart();
     renderCartDrawer();
     if (window.location.pathname === '/cart') renderCartPage();
@@ -338,12 +342,27 @@
     const contactList = document.getElementById('footer-contact-info');
     if (contactList) {
       contactList.innerHTML = `
-        <li><a href="${esc(waLink())}" target="_blank" rel="noopener" >WhatsApp · ${esc(state.settings.phone_display || '+221 77 000 00 00')}</a></li>
+        <li><a href="${esc(waLink())}" target="_blank" rel="noopener" >WhatsApp · ${esc(state.settings.phone_display || '+221 78 596 14 79')}</a></li>
         <li>${esc(state.settings.email || 'contact@sidjong.sn')}</li>
         <li>${esc(settingLoc('address') || 'Dakar, Sénégal')}</li>
         <li style="font-size:0.78rem;opacity:0.6;">${esc(settingLoc('hours'))}</li>
+        ${socialLinks() ? `<li class="footer-social">${socialLinks()}</li>` : ''}
       `;
     }
+  }
+
+  const SOCIAL_NETWORKS = [
+    ['instagram_url', 'instagram', 'Instagram'],
+    ['tiktok_url', 'tiktok', 'TikTok'],
+    ['facebook_url', 'facebook', 'Facebook'],
+  ];
+
+  function socialLinks() {
+    return SOCIAL_NETWORKS
+      .filter(([key]) => /^https:\/\//i.test(state.settings[key] || ''))
+      .map(([key, icon, label]) =>
+        `<a class="social-link" href="${esc(state.settings[key])}" target="_blank" rel="noopener" aria-label="${label}">${ic(icon, 20)}</a>`)
+      .join('');
   }
 
   function setMobileMenu(open) {
@@ -405,6 +424,13 @@
       ${phone ? `<a class="m-menu-phone" href="tel:${esc(phone.replace(/[^\d+]/g, ''))}">${ic('phone', 22)}${esc(phone)}</a>` : ''}
       <p class="m-menu-hours">${esc(settingLoc('hours'))}</p>
       <nav class="m-menu-sub">${link('/contact', t('nav_contact'))}</nav>
+      ${socialLinks() ? `<div class="m-menu-social">${socialLinks()}</div>` : ''}
+      <h4 class="m-menu-title">${esc(t('payment_section'))}</h4>
+      <div class="m-menu-pay">
+        <img class="pay-logo" src="/assets/pay-wave-dark.png" alt="Wave" />
+        <img class="pay-logo" src="/assets/pay-om-dark.png" alt="Orange Money" />
+        <img class="pay-logo pay-logo-cod" src="/assets/pay-cod.png" alt="${esc(t('pay_title_cod'))}" />
+      </div>
       <div class="m-menu-foot">
         <div class="m-menu-lang">
           ${['fr', 'es'].map((l) => `<button type="button" data-menu-lang="${l}" class="${state.lang === l ? 'active' : ''}">${l.toUpperCase()}</button>`).join('')}
@@ -982,7 +1008,7 @@
       qtyInput.value = String(qty);
     });
     document.getElementById('detail-qty-inc')?.addEventListener('click', () => {
-      qty = Math.min(Math.max(1, p.stock), qty + 1);
+      qty = Math.min(Math.max(1, Math.min(p.stock, MAX_QTY_PER_PRODUCT)), qty + 1);
       qtyInput.value = String(qty);
     });
     document.getElementById('detail-add-btn')?.addEventListener('click', () => addToCart(p, qty, true));
@@ -1275,7 +1301,7 @@
   // ─── VIEW: Contact ────────────────────────────────────────────
   function renderContact() {
     const root = document.getElementById('app-root');
-    const waNumber = '+' + String(state.settings.whatsapp_number || '221770000000').replace(/\D/g, '')
+    const waNumber = '+' + String(state.settings.whatsapp_number || '221785961479').replace(/\D/g, '')
       .replace(/^221(\d{2})(\d{3})(\d{2})(\d{2})$/, '221 $1 $2 $3 $4');
     root.innerHTML = `
       <section class="page-hero-mini">
@@ -1303,7 +1329,7 @@
             </div>
             <div class="card-panel info-list">
               ${[
-                ['phone', 'Téléphone / WhatsApp', state.settings.phone_display || '+221 77 000 00 00'],
+                ['phone', 'Téléphone / WhatsApp', state.settings.phone_display || '+221 78 596 14 79'],
                 ['mail', 'Email', state.settings.email || 'contact@sidjong.sn'],
                 ['mapPin', 'Adresse', settingLoc('address')],
                 ['clock', 'Horaires', settingLoc('hours')],
@@ -1357,7 +1383,8 @@
       } else {
         box.style.background = 'var(--red-soft)';
         box.style.color = 'var(--red)';
-        box.textContent = 'Erreur lors de l’envoi.';
+        const data = await res.json().catch(() => ({}));
+        box.textContent = res.status === 429 && data.error ? data.error : 'Erreur lors de l’envoi.';
       }
     });
   }
