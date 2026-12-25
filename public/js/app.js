@@ -405,6 +405,12 @@
       ${phone ? `<a class="m-menu-phone" href="tel:${esc(phone.replace(/[^\d+]/g, ''))}">${ic('phone', 22)}${esc(phone)}</a>` : ''}
       <p class="m-menu-hours">${esc(settingLoc('hours'))}</p>
       <nav class="m-menu-sub">${link('/contact', t('nav_contact'))}</nav>
+      <h4 class="m-menu-title">${esc(t('payment_section'))}</h4>
+      <div class="m-menu-pay">
+        <img class="pay-logo" src="/assets/pay-wave-dark.png" alt="Wave" />
+        <img class="pay-logo" src="/assets/pay-om-dark.png" alt="Orange Money" />
+        <img class="pay-logo pay-logo-cod" src="/assets/pay-cod.png" alt="${esc(t('pay_title_cod'))}" />
+      </div>
       <div class="m-menu-foot">
         <div class="m-menu-lang">
           ${['fr', 'es'].map((l) => `<button type="button" data-menu-lang="${l}" class="${state.lang === l ? 'active' : ''}">${l.toUpperCase()}</button>`).join('')}
