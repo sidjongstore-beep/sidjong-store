@@ -251,6 +251,9 @@ function formatProduct(row) {
     image_url: row.image_url || '',
     gallery: safeJsonParse(row.gallery_json, []),
     specs: safeJsonParse(row.specs_json, []),
+    // Left out when empty, so the store falls back to French
+    specs_es: safeJsonParse(row.specs_es_json, []).length ? safeJsonParse(row.specs_es_json, []) : undefined,
+    specs_en: safeJsonParse(row.specs_en_json, []).length ? safeJsonParse(row.specs_en_json, []) : undefined,
     is_featured: Boolean(row.is_featured),
     is_new: Boolean(row.is_new),
     is_offer: Boolean(row.is_offer),
@@ -324,6 +327,15 @@ function activeCountries(settings) {
 async function saveCountry(id, body) {
   const code = String(body.country_code || '').trim().toUpperCase();
   if (/^[A-Z]{2}$/.test(code)) await db.prepare('UPDATE delivery_zones SET country_code = ? WHERE id = ?').run(code, id);
+}
+
+async function saveSpecs(id, body) {
+  for (const lang of ['es', 'en']) {
+    const list = body[`specs_${lang}`];
+    if (!Array.isArray(list)) continue;
+    const clean = list.map((x) => String(x).trim()).filter(Boolean);
+    await db.prepare(`UPDATE products SET specs_${lang}_json = ? WHERE id = ?`).run(JSON.stringify(clean), id);
+  }
 }
 
 async function getSettingsMap() {
@@ -1025,6 +1037,7 @@ async function handler(req, res) {
         );
 
       await saveEnglish('products', info.lastInsertRowid, body, ['name', 'description']);
+      await saveSpecs(info.lastInsertRowid, body);
       const created = await db
         .prepare(`
           SELECT p.*, c.name AS category_name, c.name_es AS category_name_es, c.name_en AS category_name_en, c.slug AS category_slug,
@@ -1098,6 +1111,7 @@ async function handler(req, res) {
       );
 
       await saveEnglish('products', id, body, ['name', 'description']);
+      await saveSpecs(id, body);
       const updated = await db
         .prepare(`
           SELECT p.*, c.name AS category_name, c.name_es AS category_name_es, c.name_en AS category_name_en, c.slug AS category_slug,

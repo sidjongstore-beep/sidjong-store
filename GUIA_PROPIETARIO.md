@@ -1,6 +1,6 @@
 # Guía del Propietario — Tienda Online SIDJONG
 
-Bienvenido a tu tienda online **SIDJONG**, diseñada especialmente para vender en **Senegal** con precios en **FCFA (XOF)**, experiencia móvil prioritaria, **Wave**, **Orange Money**, **pago contra entrega** y soporte directo por **WhatsApp**.
+Bienvenido a tu tienda online **SIDJONG**, con el lema **«El universo de los accesorios»**, en francés, español e inglés. Hoy vende en **Senegal** con precios en **FCFA (XOF)**, experiencia móvil prioritaria, **Wave**, **Orange Money**, **pago contra entrega** y soporte directo por **WhatsApp**.
 
 ---
 
@@ -48,10 +48,10 @@ Productos, pedidos y ajustes no se borran.
 ### 📦 Añadir o editar productos (`Productos`)
 1. Pulsa **+ Añadir producto**.
 2. Sube una o varias fotos desde tu teléfono u ordenador (JPG, PNG, WEBP o GIF, máx. 4 MB cada una). Las fotos grandes se reducen solas. Con **Principal** eliges la portada y con **Quitar** la retiras de la galería. Se guardan en Supabase Storage.
-3. Escribe el nombre en **Francés** (idioma principal para clientes en Senegal) y opcionalmente en **Español**.
+3. Escribe nombre, descripción y características en **Francés** (idioma principal), **Español** e **Inglés**. No hay traducción automática: lo que dejes vacío se muestra en francés.
 4. Elige **Categoría** y **Subcategoría**.
 5. Fija el **Precio de venta (FCFA)** y, si está en oferta, el **Precio anterior tachado** para mostrar automáticamente el porcentaje de descuento (`-22%`).
-6. Indica el **Stock disponible**, descripción y características (una por línea).
+6. Indica el **Stock disponible**, y las características (una por línea en cada idioma).
 7. Marca las etiquetas que desees: **Destacado**, **Novedad**, **Oferta** y **Visible en tienda**.
 8. Pulsa **Crear producto**. Aparece al instante en la tienda.
 
@@ -59,7 +59,20 @@ Productos, pedidos y ajustes no se borran.
 1. Pulsa **+ Añadir categoría**.
 2. Si dejas vacío **Categoría padre**, se crea una categoría principal (aparece en la fila de categorías bajo el menú superior y en la portada). Si eliges una categoría padre, se crea una subcategoría.
 3. Usa **Orden de aparición** (`1`, `2`, `3`…) para controlar en qué orden salen en la web.
-4. Todo cambio se refleja inmediatamente en la navegación y filtros sin rediseñar nada.
+4. Marca **Destacada** para que salga primero en la portada. Desmarca **Activa y visible** para ocultarla sin borrarla. Al eliminar una categoría, sus productos quedan sin categoría.
+5. Todo cambio se refleja inmediatamente en la navegación y filtros sin rediseñar nada.
+
+### ⭐ Colecciones, novedades y promociones
+- **Colecciones:** al final de `Categorías`, pulsa **+ Añadir colección**, ponle nombre en los tres idiomas, elige productos y guarda. Las visibles aparecen en la portada.
+- **Ofertas:** en el producto, pon el **Precio anterior** más alto que el precio de venta.
+- **Novedades y destacados:** marca **Novedad** o **Destacado** en el producto.
+- **Anuncios:** cambia la barra promocional en `Ajustes y seguridad`. No hay códigos de descuento.
+
+### 🌍 Países, monedas y pagos (al final de `Zonas de envío`)
+- Activa o desactiva **Wave**, **Orange Money** y **contra entrega**.
+- Para preparar un país: añade su código (2 letras), nombre y moneda (3 letras). Después crea sus zonas de envío con el mismo código. Actívalo solo cuando hayas decidido vender allí.
+- Los precios y cobros siguen en **FCFA**: la moneda es informativa. Antes de activar otro país, revisa también los textos que mencionan Senegal y el formato de teléfono y dirección.
+- Un método de pago nuevo requiere un programador.
 
 ### 🧾 Gestionar pedidos (`Pedidos`)
 - Verás cada pedido con su número único (`SDJ-...`), cliente, zona de Senegal, dirección, método de pago y total recalculado de forma segura por el servidor.
@@ -76,9 +89,9 @@ Puedes añadir, modificar o eliminar zonas (Dakar Centre, Almadies, Banlieue/Ruf
 
 ### ⚙️ Datos de la tienda, pagos y banner principal (`Ajustes y seguridad`)
 Actualiza en cualquier momento:
-- Número de **WhatsApp**, teléfono, email y horario.
+- Número de **WhatsApp**, teléfono, email, dirección y horario.
 - Número de **Wave Senegal**, titular de cuenta y número/código **Orange Money**.
-- Textos de la **barra promocional superior** y del **banner principal (Hero)** en francés y español.
+- Textos de la **barra promocional superior** y del **banner principal (Hero)**, el eslogan y la dirección en francés, español e inglés.
 
 ---
 

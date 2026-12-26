@@ -267,6 +267,14 @@
     document.querySelectorAll('.lang-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.lang === state.lang);
     });
+    // Header country names follow the markets switched on in the admin panel
+    const marketBox = document.getElementById('market-names');
+    let markets = [];
+    try { markets = JSON.parse(state.settings?.countries_json || '[]').filter((c) => c.active); } catch { markets = []; }
+    if (marketBox && markets.length) {
+      const regions = new Intl.DisplayNames([state.lang], { type: 'region' });
+      marketBox.textContent = markets.map((c) => { try { return regions.of(c.code); } catch { return c.name; } }).join(' · ');
+    }
     document.querySelectorAll('[data-i18n]').forEach((el) => {
       el.textContent = t(el.dataset.i18n);
     });
@@ -914,7 +922,7 @@
           <details open>
             <summary>${tr('Détail', 'Detalle', 'Details')} ${ic('chevronDown', 16)}</summary>
             <p>${esc(loc(p, 'description'))}</p>
-            ${Array.isArray(p.specs) && p.specs.length ? `<ul>${p.specs.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
+            ${Array.isArray(loc(p, 'specs')) && loc(p, 'specs').length ? `<ul>${loc(p, 'specs').map((s) => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
           </details>
         </div>
         <div class="m-buy">
@@ -962,8 +970,8 @@
 
             <p class="detail-desc">${esc(loc(p, 'description'))}</p>
 
-            ${Array.isArray(p.specs) && p.specs.length
-              ? `<ul class="detail-specs">${p.specs.map((s) => `<li>${ic('check', 15, 2.2)}<span>${esc(s)}</span></li>`).join('')}</ul>`
+            ${Array.isArray(loc(p, 'specs')) && loc(p, 'specs').length
+              ? `<ul class="detail-specs">${loc(p, 'specs').map((s) => `<li>${ic('check', 15, 2.2)}<span>${esc(s)}</span></li>`).join('')}</ul>`
               : ''}
 
             <div class="detail-buy-row">

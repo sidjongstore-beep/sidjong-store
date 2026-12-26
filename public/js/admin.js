@@ -466,6 +466,8 @@
             <label>Características clave (una por línea)</label>
             <textarea id="pf-specs" rows="3" placeholder="Puissance : 65W&#10;Garantie : 12 mois">${esc(specsText)}</textarea>
           </div>
+          <div class="field full"><label>Características (Español), una por línea</label><textarea id="pf-specs-es" rows="3">${esc((prod?.specs_es || []).join('\n'))}</textarea></div>
+          <div class="field full"><label>Características (Inglés), una por línea</label><textarea id="pf-specs-en" rows="3">${esc((prod?.specs_en || []).join('\n'))}</textarea></div>
         </div>
 
         <div class="check-row">
@@ -576,6 +578,8 @@
         image_url: imageUrl,
         gallery: finalGallery,
         specs,
+        specs_es: document.getElementById('pf-specs-es').value.split('\n'),
+        specs_en: document.getElementById('pf-specs-en').value.split('\n'),
         is_featured: document.getElementById('pf-featured').checked,
         is_new: document.getElementById('pf-new').checked,
         is_offer: document.getElementById('pf-offer').checked,
@@ -1190,6 +1194,15 @@
         <div class="form-grid">
           <div class="field"><label>Número WhatsApp (solo dígitos, con 221)</label><input name="whatsapp_number" value="${esc(s.whatsapp_number || '')}" placeholder="221770000000" /></div>
           <div class="field"><label>Teléfono visible</label><input name="phone_display" value="${esc(s.phone_display || '')}" placeholder="+221 77 000 00 00" /></div>
+          <div class="field full"><label>Eslogan (FR)</label><input name="tagline_fr" value="${esc(s.tagline_fr || '')}" /></div>
+          <div class="field full"><label>Eslogan (ES)</label><input name="tagline_es" value="${esc(s.tagline_es || '')}" /></div>
+          <div class="field full"><label>Etiqueta de portada (FR)</label><input name="hero_badge_fr" value="${esc(s.hero_badge_fr || '')}" /></div>
+          <div class="field full"><label>Etiqueta de portada (ES)</label><input name="hero_badge_es" value="${esc(s.hero_badge_es || '')}" /></div>
+          <div class="field full"><label>Botón de portada (FR)</label><input name="hero_cta_fr" value="${esc(s.hero_cta_fr || '')}" /></div>
+          <div class="field full"><label>Botón de portada (ES)</label><input name="hero_cta_es" value="${esc(s.hero_cta_es || '')}" /></div>
+          <div class="field full"><label>Dirección (FR)</label><input name="address_fr" value="${esc(s.address_fr || '')}" /></div>
+          <div class="field full"><label>Dirección (ES)</label><input name="address_es" value="${esc(s.address_es || '')}" /></div>
+          <div class="field full"><label>Horario (ES)</label><input name="hours_es" value="${esc(s.hours_es || '')}" /></div>
           <div class="field full"><label>Barra superior promocional (EN)</label><input name="promo_bar_en" value="${esc(s.promo_bar_en || '')}" /></div>
           <div class="field full"><label>Eslogan (EN)</label><input name="tagline_en" value="${esc(s.tagline_en || '')}" /></div>
           <div class="field full"><label>Etiqueta Hero (EN)</label><input name="hero_badge_en" value="${esc(s.hero_badge_en || '')}" /></div>

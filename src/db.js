@@ -317,6 +317,16 @@ async function addMarkets() {
   });
 }
 
+// Product features in Spanish and English (French stays in specs_json)
+async function addSpecLanguages() {
+  const done = await db.prepare("SELECT 1 AS ok FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'products' AND column_name = 'specs_en_json'").get();
+  if (done) return;
+  await db.tx(async (t) => {
+    await t.exec('SELECT pg_advisory_xact_lock(727001)');
+    for (const lang of ['es', 'en']) await t.exec(`ALTER TABLE products ADD COLUMN IF NOT EXISTS specs_${lang}_json TEXT DEFAULT '[]'`);
+  });
+}
+
 let ready;
 
 // Creates the tables and starting data the first time the store runs
@@ -337,6 +347,7 @@ function initDatabase() {
     await addEnglish();
     await addCollections();
     await addMarkets();
+    await addSpecLanguages();
     await applyNewCategories();
     await replacePlaceholderSettings();
   })().catch((err) => {
