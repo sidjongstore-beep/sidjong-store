@@ -243,6 +243,287 @@ const MAIN_CATEGORIES = [
   ['education', 'Éducation', 'Educación', 'Education', '/images/cat-education.svg', [
     ['papeterie', 'Papeterie', 'Papelería', 'Stationery'],
     ['etudes', 'Accessoires d’étude', 'Accesorios de estudio', 'Study accessories']]],
+  ['sports', 'Sports', 'Deportes', 'Sports', '/images/cat-sports.png', [
+    ['fitness', 'Fitness', 'Fitness', 'Fitness'],
+    ['plein-air', 'Plein air', 'Aire libre', 'Outdoor']]],
+];
+
+const SPORTS_DESCRIPTION = [
+  'Fitness, yoga, football et accessoires de plein air pour rester en forme partout au Sénégal.',
+  'Fitness, yoga, fútbol y accesorios de aire libre para mantenerte en forma.',
+  'Fitness, yoga, football and outdoor gear to stay active anywhere.',
+];
+
+// Photo covers and descriptions for the main categories that were still using pictograms
+const CATEGORY_COVERS = [
+  ['auto', '/images/cat-cars.png',
+    'Supports téléphone, chargeurs voiture et accessoires de rangement et nettoyage pour votre voiture.',
+    'Soportes para móvil, cargadores de coche y accesorios de organización y limpieza para tu coche.',
+    'Phone holders, car chargers and organiser and cleaning accessories for your car.'],
+  ['hommes-femmes', '/images/cat-people.png',
+    'Mode, sacs, accessoires et soins personnels sélectionnés pour hommes et femmes.',
+    'Moda, bolsos, accesorios y cuidado personal seleccionados para hombres y mujeres.',
+    'Fashion, bags, accessories and personal care selected for men and women.'],
+  ['education', '/images/cat-education.png',
+    'Papeterie et accessoires d’étude pratiques pour les élèves et étudiants.',
+    'Papelería y accesorios de estudio prácticos para estudiantes.',
+    'Practical stationery and study accessories for pupils and students.'],
+];
+
+// One-time fill of the categories that opened without products (Sports included)
+const CATALOGUE_PRODUCTS = [
+  {
+    slug: 'ecouteurs-bluetooth-pro-anc', cat: 'accessoires-mobiles', sub: 'audio-ecouteurs',
+    img: '/images/prod-earbuds.png', fallback: '/images/cat-mobile.png', sku: 'SDJ-MOB-006',
+    price: 12900, compare: 15900, stock: 24, featured: 1, isNew: 1, offer: 1,
+    name: 'Écouteurs Bluetooth Pro ANC', name_es: 'Auriculares Bluetooth Pro ANC', name_en: 'Pro ANC Bluetooth Earbuds',
+    desc: 'Écouteurs sans fil avec réduction de bruit active, son clair et boîtier de charge compact. Jusqu’à 24 h d’autonomie avec le boîtier, compatibles avec tous les smartphones.',
+    desc_es: 'Auriculares inalámbricos con cancelación activa de ruido, sonido nítido y estuche de carga compacto. Hasta 24 h de autonomía con el estuche, compatibles con cualquier smartphone.',
+    desc_en: 'Wireless earbuds with active noise cancellation, clear sound and a compact charging case. Up to 24h of listening with the case, compatible with any smartphone.',
+    specs: ['Réduction de bruit active (ANC)', 'Autonomie : 6 h + 18 h avec boîtier', 'Bluetooth 5.3 · micro intégré', 'Recharge USB-C rapide'],
+    specs_es: ['Cancelación activa de ruido (ANC)', 'Autonomía: 6 h + 18 h con estuche', 'Bluetooth 5.3 · micrófono integrado', 'Carga rápida USB-C'],
+    specs_en: ['Active noise cancellation (ANC)', 'Battery: 6h + 18h with case', 'Bluetooth 5.3 · built-in mic', 'Fast USB-C charging'],
+  },
+  {
+    slug: 'sacoche-ordinateur-156-impermeable', cat: 'accessoires-mobiles', sub: 'accessoires-informatiques',
+    img: '/images/prod-laptop-sleeve.png', fallback: '/images/cat-mobile.png', sku: 'SDJ-MOB-007',
+    price: 9900, compare: 12500, stock: 18, featured: 0, isNew: 0, offer: 1,
+    name: 'Sacoche Ordinateur 15,6" Imperméable', name_es: 'Funda Portátil 15,6" Impermeable', name_en: '15.6" Waterproof Laptop Case',
+    desc: 'Housse matelassée imperméable avec poche zippée pour chargeur et accessoires. Protège votre ordinateur portable des chocs et des éclaboussures au quotidien.',
+    desc_es: 'Funda acolchada impermeable con bolsillo con cremallera para cargador y accesorios. Protege tu portátil de golpes y salpicaduras cada día.',
+    desc_en: 'Waterproof padded sleeve with a zipped pocket for charger and accessories. Protects your laptop from knocks and everyday splashes.',
+    specs: ['Taille : 15 à 15,6 pouces', 'Tissu imperméable renforcé', 'Poche avant zippée', 'Doublure antichoc polaire'],
+    specs_es: ['Talla: 15 a 15,6 pulgadas', 'Tejido impermeable reforzado', 'Bolsillo frontal con cremallera', 'Forro polar antigolpes'],
+    specs_en: ['Fits 15 to 15.6 inch laptops', 'Reinforced waterproof fabric', 'Zipped front pocket', 'Shock-absorbing fleece lining'],
+  },
+  {
+    slug: 'tripede-selfie-stabilisateur-compact', cat: 'accessoires-mobiles', sub: 'gadgets',
+    img: '/images/prod-tripod.png', fallback: '/images/cat-mobile.png', sku: 'SDJ-MOB-008',
+    price: 13500, compare: null, stock: 16, featured: 0, isNew: 1, offer: 0,
+    name: 'Trépied Selfie & Stabilisateur Compact', name_es: 'Trípode Selfie y Estabilizador Compacto', name_en: 'Compact Selfie Tripod & Stabiliser',
+    desc: 'Trépied pliable avec pince téléphone réglable et télécommande Bluetooth amovible. Idéal pour vos vidéos TikTok, cours en ligne et photos de groupe.',
+    desc_es: 'Trípode plegable con pinza ajustable para móvil y mando Bluetooth extraíble. Ideal para vídeos, clases en línea y fotos en grupo.',
+    desc_en: 'Foldable tripod with adjustable phone clamp and detachable Bluetooth remote. Ideal for videos, online classes and group photos.',
+    specs: ['Hauteur réglable jusqu’à 1,2 m', 'Télécommande Bluetooth incluse', 'Rotation 360° portrait & paysage', 'Pliable au format poche'],
+    specs_es: ['Altura ajustable hasta 1,2 m', 'Mando Bluetooth incluido', 'Rotación 360° vertical y horizontal', 'Plegable tamaño bolsillo'],
+    specs_en: ['Height adjustable up to 1.2 m', 'Bluetooth remote included', '360° portrait & landscape rotation', 'Folds to pocket size'],
+  },
+  {
+    slug: 'montre-connectee-sport-fit-pro', cat: 'accessoires-mobiles', sub: 'gadgets',
+    img: '/images/prod-smartwatch.png', fallback: '/images/cat-mobile.png', sku: 'SDJ-MOB-009',
+    price: 19900, compare: null, stock: 20, featured: 1, isNew: 1, offer: 0,
+    name: 'Montre Connectée Sport Fit Pro', name_es: 'Reloj Inteligente Sport Fit Pro', name_en: 'Sport Fit Pro Smartwatch',
+    desc: 'Montre connectée avec suivi d’activité, fréquence cardiaque, notifications et étanchéité IP67. Autonomie de plusieurs jours et bracelet silicone confortable.',
+    desc_es: 'Reloj inteligente con seguimiento de actividad, ritmo cardíaco, notificaciones y resistencia al agua IP67. Varios días de batería y correa de silicona cómoda.',
+    desc_en: 'Smartwatch with activity tracking, heart-rate monitoring, notifications and IP67 water resistance. Multi-day battery and a comfortable silicone strap.',
+    specs: ['Écran couleur tactile 1,85"', 'Suivi pas, calories et sommeil', 'Étanche IP67 · Bluetooth 5.0', 'Autonomie : jusqu’à 7 jours'],
+    specs_es: ['Pantalla táctil a color de 1,85"', 'Seguimiento de pasos, calorías y sueño', 'Resistente al agua IP67 · Bluetooth 5.0', 'Batería: hasta 7 días'],
+    specs_en: ['1.85" colour touchscreen', 'Steps, calories and sleep tracking', 'IP67 water resistant · Bluetooth 5.0', 'Battery: up to 7 days'],
+  },
+  {
+    slug: 'paniers-rangement-tissu-lot-3', cat: 'maison-cuisine', sub: 'rangement',
+    img: '/images/prod-baskets.png', fallback: '/images/cat-home.png', sku: 'SDJ-MAI-004',
+    price: 6900, compare: 8900, stock: 34, featured: 0, isNew: 0, offer: 1,
+    name: 'Paniers de Rangement Tissu Pliables (Lot de 3)', name_es: 'Cestas de Almacenaje Plegables (Lote de 3)', name_en: 'Foldable Fabric Storage Baskets (Set of 3)',
+    desc: 'Trois paniers en tissu épais avec poignées renforcées pour organiser vêtements, linge, jouets ou produits maison. Pliables à plat quand ils ne servent pas.',
+    desc_es: 'Tres cestas de tela gruesa con asas reforzadas para organizar ropa, juguetes o productos del hogar. Se pliegan planas cuando no se usan.',
+    desc_en: 'Three thick fabric baskets with reinforced handles to organise clothes, towels, toys or household items. Fold flat when not in use.',
+    specs: ['Dimensions : 32 × 22 × 26 cm', 'Lot de 3 paniers empilables', 'Poignées latérales renforcées', 'Pliables à plat'],
+    specs_es: ['Medidas: 32 × 22 × 26 cm', 'Lote de 3 cestas apilables', 'Asas laterales reforzadas', 'Plegables en plano'],
+    specs_en: ['Size: 32 × 22 × 26 cm', 'Set of 3 stackable baskets', 'Reinforced side handles', 'Fold flat for storage'],
+  },
+  {
+    slug: 'guirlande-led-decorative-10m', cat: 'maison-cuisine', sub: 'decoration',
+    img: '/images/prod-string-lights.png', fallback: '/images/cat-home.png', sku: 'SDJ-MAI-005',
+    price: 5900, compare: null, stock: 40, featured: 0, isNew: 1, offer: 0,
+    name: 'Guirlande LED Décorative 10 m Télécommande', name_es: 'Guirnalda LED Decorativa 10 m con Mando', name_en: '10 m Decorative LED String Lights with Remote',
+    desc: 'Guirlande lumineuse 100 LED à lumière chaude pour chambre, salon, terrasse ou boutique. Télécommande, 8 modes de clignotement et minuterie intégrée.',
+    desc_es: 'Guirnalda luminosa de 100 LED con luz cálida para habitación, salón, terraza o tienda. Mando a distancia, 8 modos de parpadeo y temporizador.',
+    desc_en: '100-LED warm white garland for bedrooms, living rooms, terraces or shops. Remote control, 8 flashing modes and built-in timer.',
+    specs: ['Longueur : 10 m · 100 LED', 'Lumière chaude 2700 K', 'Télécommande 8 modes', 'Alimentation USB · usage intérieur/extérieur'],
+    specs_es: ['Longitud: 10 m · 100 LED', 'Luz cálida 2700 K', 'Mando a distancia 8 modos', 'Alimentación USB · interior/exterior'],
+    specs_en: ['10 m long · 100 LEDs', 'Warm white 2700 K', '8-mode remote control', 'USB powered · indoor/outdoor'],
+  },
+  {
+    slug: 'bouilloire-electrique-inox-17l', cat: 'maison-cuisine', sub: 'cuisine-pratique',
+    img: '/images/prod-kettle.png', fallback: '/images/cat-home.png', sku: 'SDJ-MAI-006',
+    price: 14900, compare: 18900, stock: 15, featured: 0, isNew: 0, offer: 1,
+    name: 'Bouilloire Électrique Inox 1,7 L', name_es: 'Hervidor Eléctrico Inox 1,7 L', name_en: '1.7 L Stainless Steel Electric Kettle',
+    desc: 'Bouilloire rapide 2200 W en acier inoxydable brossé avec arrêt automatique et protection contre la marche à sec. Parfaite pour le café Touba, le thé ou l’eau chaude.',
+    desc_es: 'Hervidor rápido de 2200 W en acero inoxidable cepillado con apagado automático y protección contra marcha en seco. Perfecto para café, té o agua caliente.',
+    desc_en: 'Fast 2200 W brushed stainless steel kettle with auto shut-off and boil-dry protection. Perfect for coffee, tea or hot water.',
+    specs: ['Capacité : 1,7 L · 2200 W', 'Corps en acier inoxydable', 'Arrêt automatique à ébullition', 'Base rotative 360° sans fil'],
+    specs_es: ['Capacidad: 1,7 L · 2200 W', 'Cuerpo de acero inoxidable', 'Apagado automático al hervir', 'Base giratoria 360° inalámbrica'],
+    specs_en: ['Capacity: 1.7 L · 2200 W', 'Stainless steel body', 'Automatic boil shut-off', 'Cordless 360° rotating base'],
+  },
+  {
+    slug: 'support-telephone-magnetique-voiture', cat: 'auto', sub: 'supports-voiture',
+    img: '/images/prod-car-mount.png', fallback: '/images/cat-cars.png', sku: 'SDJ-AUT-003',
+    price: 5500, compare: null, stock: 36, featured: 0, isNew: 1, offer: 0,
+    name: 'Support Téléphone Magnétique Voiture', name_es: 'Soporte Magnético para Móvil de Coche', name_en: 'Magnetic Car Phone Mount',
+    desc: 'Support magnétique puissant à fixer sur la grille d’aération ou le tableau de bord. Rotation à 360° pour garder votre GPS à portée de vue en toute sécurité.',
+    desc_es: 'Soporte magnético potente para la rejilla de ventilación o el salpicadero. Rotación de 360° para ver el GPS con seguridad.',
+    desc_en: 'Strong magnetic mount for the air vent or dashboard. 360° rotation keeps your GPS safely in view while driving.',
+    specs: ['6 aimants néodyme ultrapuissants', 'Fixation grille d’aération', 'Rotation 360° sur rotule', 'Compatible tous smartphones'],
+    specs_es: ['6 imanes de neodimio de alta potencia', 'Fijación a la rejilla del aire', 'Rotación 360° con rótula', 'Compatible con todos los smartphones'],
+    specs_en: ['6 ultra-strong neodymium magnets', 'Air vent clip attachment', '360° ball-joint rotation', 'Fits all smartphones'],
+  },
+  {
+    slug: 'chargeur-voiture-65w-usbc', cat: 'auto', sub: 'chargeurs-voiture',
+    img: '/images/prod-car-charger.png', fallback: '/images/cat-cars.png', sku: 'SDJ-AUT-004',
+    price: 7900, compare: 9900, stock: 32, featured: 0, isNew: 0, offer: 1,
+    name: 'Chargeur Voiture 65W USB-C & USB-A', name_es: 'Cargador de Coche 65W USB-C y USB-A', name_en: '65W Car Charger USB-C & USB-A',
+    desc: 'Chargeur allume-cigare 65W avec Power Delivery pour recharger rapidement téléphone, tablette ou ordinateur portable. Deux ports et protection contre les surtensions.',
+    desc_es: 'Cargador de coche de 65W con Power Delivery para cargar rápido móvil, tableta o portátil. Dos puertos y protección contra sobretensiones.',
+    desc_en: '65W car charger with Power Delivery to quickly charge a phone, tablet or laptop. Two ports and surge protection.',
+    specs: ['Puissance : 65W Power Delivery', '1× USB-C 65W + 1× USB-A 18W', 'Charge simultanée 2 appareils', 'Protection surtension & surchauffe'],
+    specs_es: ['Potencia: 65W Power Delivery', '1× USB-C 65W + 1× USB-A 18W', 'Carga simultánea de 2 equipos', 'Protección contra sobretensión y calor'],
+    specs_en: ['Output: 65W Power Delivery', '1× USB-C 65W + 1× USB-A 18W', 'Charge two devices at once', 'Overvoltage & overheat protection'],
+  },
+  {
+    slug: 'aspirateur-voiture-sans-fil-120w', cat: 'auto', sub: 'entretien-auto',
+    img: '/images/prod-car-vacuum.png', fallback: '/images/cat-cars.png', sku: 'SDJ-AUT-005',
+    price: 19900, compare: 24900, stock: 12, featured: 1, isNew: 1, offer: 1,
+    name: 'Aspirateur Voiture Sans Fil 120W', name_es: 'Aspirador para Coche Inalámbrico 120W', name_en: '120W Cordless Car Vacuum',
+    desc: 'Aspirateur compact sans fil 120W avec forte aspiration pour sable, miettes et poussière dans la voiture. Livré avec deux embouts et sac de rangement.',
+    desc_es: 'Aspirador compacto inalámbrico de 120W con gran succión para arena, migas y polvo en el coche. Incluye dos boquillas y bolsa de transporte.',
+    desc_en: 'Compact 120W cordless vacuum with strong suction for sand, crumbs and dust in the car. Includes two nozzles and a carry bag.',
+    specs: ['Aspiration 120W · 8500 Pa', 'Batterie amovible 2500 mAh', 'Filtre HEPA lavable', '2 embouts + sac de transport'],
+    specs_es: ['Succión 120W · 8500 Pa', 'Batería extraíble de 2500 mAh', 'Filtro HEPA lavable', '2 boquillas + bolsa de transporte'],
+    specs_en: ['120W suction · 8500 Pa', 'Removable 2500 mAh battery', 'Washable HEPA filter', '2 nozzles + carry bag'],
+  },
+  {
+    slug: 'sac-bandouliere-urbain-impermeable', cat: 'hommes-femmes', sub: 'mode',
+    img: '/images/prod-crossbody.png', fallback: '/images/cat-people.png', sku: 'SDJ-HOM-001',
+    price: 11900, compare: null, stock: 22, featured: 0, isNew: 0, offer: 0,
+    name: 'Sac Bandoulière Urbain Imperméable', name_es: 'Bolso Bandolera Urbano Impermeable', name_en: 'Urban Waterproof Crossbody Bag',
+    desc: 'Sac bandoulière compact en tissu imperméable avec plusieurs compartiments et poche arrière antivol. Sangle réglable pour sorties, voyages et trajets quotidiens.',
+    desc_es: 'Bolso bandolera compacto en tejido impermeable con varios compartimentos y bolsillo trasero antirrobo. Correa ajustable para salidas y viajes.',
+    desc_en: 'Compact waterproof crossbody bag with several compartments and an anti-theft back pocket. Adjustable strap for outings and daily commutes.',
+    specs: ['Tissu imperméable Oxford', 'Compartiment tablette 9"', 'Poche arrière antivol', 'Sangle réglable 70–130 cm'],
+    specs_es: ['Tejido impermeable Oxford', 'Compartimento para tableta de 9"', 'Bolsillo trasero antirrobo', 'Correa ajustable 70–130 cm'],
+    specs_en: ['Waterproof Oxford fabric', 'Fits a 9" tablet', 'Anti-theft back pocket', 'Adjustable 70–130 cm strap'],
+  },
+  {
+    slug: 'lunettes-soleil-polarisees-uv400', cat: 'hommes-femmes', sub: 'mode',
+    img: '/images/prod-sunglasses.png', fallback: '/images/cat-people.png', sku: 'SDJ-HOM-002',
+    price: 7900, compare: 9900, stock: 30, featured: 0, isNew: 0, offer: 1,
+    name: 'Lunettes de Soleil Polarisées UV400', name_es: 'Gafas de Sol Polarizadas UV400', name_en: 'UV400 Polarised Sunglasses',
+    desc: 'Lunettes de soleil légères avec verres polarisés anti-reflets et protection UV400. Monture résistante et étui de transport inclus, idéales sous le soleil de Dakar.',
+    desc_es: 'Gafas de sol ligeras con lentes polarizadas antirreflejo y protección UV400. Montura resistente y estuche incluido, ideales para el sol de Dakar.',
+    desc_en: 'Lightweight sunglasses with anti-glare polarised lenses and UV400 protection. Durable frame and carry case included, ideal for sunny days.',
+    specs: ['Verres polarisés UV400', 'Monture légère TR90', 'Verres catégorie 3', 'Étui rigide + chiffon inclus'],
+    specs_es: ['Lentes polarizadas UV400', 'Montura ligera TR90', 'Lentes categoría 3', 'Estuche rígido + paño incluido'],
+    specs_en: ['UV400 polarised lenses', 'Lightweight TR90 frame', 'Category 3 lenses', 'Hard case + cloth included'],
+  },
+  {
+    slug: 'tondeuse-barbe-cheveux-3-en-1', cat: 'hommes-femmes', sub: 'soins',
+    img: '/images/prod-trimmer.png', fallback: '/images/cat-people.png', sku: 'SDJ-HOM-003',
+    price: 16900, compare: 21900, stock: 17, featured: 0, isNew: 1, offer: 1,
+    name: 'Tondeuse Barbe & Cheveux Sans Fil 3-en-1', name_es: 'Afeitadora Barba y Pelo Inalámbrica 3 en 1', name_en: '3-in-1 Cordless Beard & Hair Trimmer',
+    desc: 'Tondeuse rechargeable avec lames en acier inoxydable, sabot réglable et accessoires de précision pour barbe, cheveux et contours. Autonomie de 120 minutes.',
+    desc_es: 'Afeitadora recargable con cuchillas de acero inoxidable, guía ajustable y accesorios de precisión para barba, pelo y contornos. Autonomía de 120 minutos.',
+    desc_en: 'Rechargeable trimmer with stainless steel blades, adjustable guide and precision heads for beard, hair and edges. 120-minute runtime.',
+    specs: ['Autonomie : 120 minutes', 'Lames acier inoxydable', '3 sabots + lame de précision', 'Recharge USB-C · écran LED'],
+    specs_es: ['Autonomía: 120 minutos', 'Cuchillas de acero inoxidable', '3 guías + cuchilla de precisión', 'Carga USB-C · pantalla LED'],
+    specs_en: ['120-minute runtime', 'Stainless steel blades', '3 guide combs + precision blade', 'USB-C charging · LED display'],
+  },
+  {
+    slug: 'carnets-pointilles-a5-lot-3', cat: 'education', sub: 'papeterie',
+    img: '/images/prod-notebooks.png', fallback: '/images/cat-education.png', sku: 'SDJ-EDU-001',
+    price: 4900, compare: null, stock: 45, featured: 0, isNew: 1, offer: 0,
+    name: 'Set 3 Carnets Pointillés A5 Couverture Rigide', name_es: 'Set 3 Cuadernos Punteados A5 Tapa Dura', name_en: 'Set of 3 A5 Dotted Hardcover Notebooks',
+    desc: 'Trois carnets A5 à pages pointillées, parfaits pour les cours, le bullet journal et les notes. Couverture rigide, élastique de fermeture et papier 120 g/m².',
+    desc_es: 'Tres cuadernos A5 con páginas punteadas, perfectos para clases, bullet journal y apuntes. Tapa dura, banda elástica y papel de 120 g/m².',
+    desc_en: 'Three A5 dotted-page notebooks, perfect for classes, bullet journaling and notes. Hardcover, elastic closure and 120 gsm paper.',
+    specs: ['Format A5 · 120 pages chacun', 'Papier pointillé 120 g/m²', 'Couverture rigide + élastique', 'Lot de 3 coloris navy, blanc, orange'],
+    specs_es: ['Formato A5 · 120 páginas cada uno', 'Papel punteado 120 g/m²', 'Tapa dura + banda elástica', 'Lote de 3 colores navy, blanco, naranja'],
+    specs_en: ['A5 format · 120 pages each', '120 gsm dotted paper', 'Hardcover + elastic band', 'Set of 3: navy, white, orange'],
+  },
+  {
+    slug: 'stylos-gel-effacables-lot-12', cat: 'education', sub: 'papeterie',
+    img: '/images/prod-pens.png', fallback: '/images/cat-education.png', sku: 'SDJ-EDU-002',
+    price: 3900, compare: 4900, stock: 50, featured: 0, isNew: 0, offer: 1,
+    name: 'Pack 12 Stylos Gel Effaçables Couleurs', name_es: 'Pack 12 Bolígrafos Gel Borrables de Colores', name_en: 'Pack of 12 Erasable Colour Gel Pens',
+    desc: 'Douze stylos gel à encre effaçable avec gomme intégrée, en couleurs vives pour surligner, dessiner et prendre des notes proprement.',
+    desc_es: 'Doce bolígrafos de gel con tinta borrable y goma integrada, en colores vivos para subrayar, dibujar y tomar apuntes limpiamente.',
+    desc_en: 'Twelve gel pens with erasable ink and a built-in eraser, in bright colours for highlighting, drawing and clean note-taking.',
+    specs: ['Encre gel effaçable 0,5 mm', '12 couleurs assorties', 'Gomme intégrée au capuchon', 'Prise ergonomique antidérapante'],
+    specs_es: ['Tinta gel borrable de 0,5 mm', '12 colores surtidos', 'Goma integrada en la tapa', 'Agarre ergonómico antideslizante'],
+    specs_en: ['0.5 mm erasable gel ink', '12 assorted colours', 'Built-in cap eraser', 'Ergonomic non-slip grip'],
+  },
+  {
+    slug: 'lampe-bureau-led-pliable-usb', cat: 'education', sub: 'etudes',
+    img: '/images/prod-desk-lamp.png', fallback: '/images/cat-education.png', sku: 'SDJ-EDU-003',
+    price: 8900, compare: 11500, stock: 25, featured: 1, isNew: 1, offer: 1,
+    name: 'Lampe de Bureau LED Pliable Rechargeable USB', name_es: 'Lámpara de Escritorio LED Plegable Recargable USB', name_en: 'Foldable Rechargeable LED Desk Lamp',
+    desc: 'Lampe d’étude LED pliable avec 3 températures de lumière et intensité réglable. Batterie rechargeable USB pour réviser même en cas de coupure de courant.',
+    desc_es: 'Lámpara de estudio LED plegable con 3 temperaturas de luz e intensidad regulable. Batería recargable USB para estudiar incluso sin electricidad.',
+    desc_en: 'Foldable LED study lamp with 3 colour temperatures and adjustable brightness. USB-rechargeable battery so you can study even during power cuts.',
+    specs: ['3 températures de lumière', 'Intensité réglable par tactile', 'Batterie 2000 mAh recharge USB', 'Tête pliable 180° sans éblouissement'],
+    specs_es: ['3 temperaturas de luz', 'Intensidad regulable al tacto', 'Batería de 2000 mAh recargable USB', 'Cabezal plegable 180° sin deslumbramiento'],
+    specs_en: ['3 light colour temperatures', 'Touch-adjustable brightness', '2000 mAh USB-rechargeable battery', '180° foldable glare-free head'],
+  },
+  {
+    slug: 'tapis-yoga-antiderapant-6mm', cat: 'sports', sub: 'fitness',
+    img: '/images/prod-yoga-mat.png', fallback: '/images/cat-sports.png', sku: 'SDJ-SPO-001',
+    price: 9900, compare: 12900, stock: 26, featured: 1, isNew: 1, offer: 1,
+    name: 'Tapis de Yoga Antidérapant 6 mm', name_es: 'Esterilla de Yoga Antideslizante 6 mm', name_en: '6 mm Non-Slip Yoga Mat',
+    desc: 'Tapis épais 6 mm en mousse haute densité pour yoga, pilates et exercices au sol. Surface antidérapante, confortable pour les genoux et livré avec sangle de transport.',
+    desc_es: 'Esterilla gruesa de 6 mm de espuma de alta densidad para yoga, pilates y ejercicios en el suelo. Superficie antideslizante, cómoda y con correa de transporte.',
+    desc_en: 'Thick 6 mm high-density foam mat for yoga, pilates and floor workouts. Non-slip surface, joint-friendly cushioning and a carry strap included.',
+    specs: ['Dimensions : 183 × 61 cm', 'Épaisseur : 6 mm haute densité', 'Surface antidérapante deux faces', 'Sangle de transport incluse'],
+    specs_es: ['Medidas: 183 × 61 cm', 'Grosor: 6 mm de alta densidad', 'Superficie antideslizante por ambas caras', 'Correa de transporte incluida'],
+    specs_en: ['Size: 183 × 61 cm', 'Thickness: 6 mm high density', 'Non-slip on both sides', 'Carry strap included'],
+  },
+  {
+    slug: 'bandes-resistance-lot-5', cat: 'sports', sub: 'fitness',
+    img: '/images/prod-resistance-bands.png', fallback: '/images/cat-sports.png', sku: 'SDJ-SPO-002',
+    price: 5900, compare: null, stock: 38, featured: 0, isNew: 0, offer: 0,
+    name: 'Kit Bandes de Résistance (Lot de 5)', name_es: 'Kit de Bandas de Resistencia (Lote de 5)', name_en: 'Resistance Bands Kit (Set of 5)',
+    desc: 'Cinq bandes élastiques de résistances progressives pour renforcer bras, jambes et fessiers à la maison ou en voyage. Livrées avec sac de transport et guide d’exercices.',
+    desc_es: 'Cinco bandas elásticas de resistencia progresiva para tonificar brazos, piernas y glúteos en casa o de viaje. Incluye bolsa y guía de ejercicios.',
+    desc_en: 'Five latex bands with progressive resistance to strengthen arms, legs and glutes at home or while travelling. Carry bag and exercise guide included.',
+    specs: ['5 niveaux de résistance', 'Latex naturel antidérapant', 'Étirements jusqu’à 2,5 m', 'Sac de transport + guide inclus'],
+    specs_es: ['5 niveles de resistencia', 'Látex natural antideslizante', 'Elasticidad hasta 2,5 m', 'Bolsa de transporte + guía incluidas'],
+    specs_en: ['5 resistance levels', 'Non-slip natural latex', 'Stretches up to 2.5 m', 'Carry bag + guide included'],
+  },
+  {
+    slug: 'corde-sauter-compteur-digital', cat: 'sports', sub: 'fitness',
+    img: '/images/prod-jump-rope.png', fallback: '/images/cat-sports.png', sku: 'SDJ-SPO-003',
+    price: 4900, compare: null, stock: 33, featured: 0, isNew: 0, offer: 0,
+    name: 'Corde à Sauter avec Compteur Digital', name_es: 'Cuerda para Saltar con Contador Digital', name_en: 'Jump Rope with Digital Counter',
+    desc: 'Corde à sauter réglable avec compteur digital pour suivre vos sauts et calories. Roulements fluides et poignées antidérapantes pour un cardio efficace.',
+    desc_es: 'Cuerda para saltar ajustable con contador digital para seguir saltos y calorías. Rodamientos suaves y mangos antideslizantes para un cardio eficaz.',
+    desc_en: 'Adjustable jump rope with a digital counter to track jumps and calories. Smooth bearings and non-slip handles for effective cardio.',
+    specs: ['Longueur réglable jusqu’à 3 m', 'Compteur de sauts et calories', 'Roulements à billes fluides', 'Poignées mousse antidérapantes'],
+    specs_es: ['Longitud ajustable hasta 3 m', 'Contador de saltos y calorías', 'Rodamientos de bolas suaves', 'Mangos de espuma antideslizante'],
+    specs_en: ['Adjustable length up to 3 m', 'Jump and calorie counter', 'Smooth ball bearings', 'Non-slip foam handles'],
+  },
+  {
+    slug: 'gourde-isotherme-sport-1l', cat: 'sports', sub: 'plein-air',
+    img: '/images/prod-sports-bottle.png', fallback: '/images/cat-sports.png', sku: 'SDJ-SPO-004',
+    price: 6900, compare: 8500, stock: 40, featured: 0, isNew: 0, offer: 1,
+    name: 'Gourde Isotherme Sport 1 L Sans BPA', name_es: 'Botella Isotérmica Deportiva 1 L Sin BPA', name_en: '1 L Insulated Sports Bottle BPA-Free',
+    desc: 'Gourde en acier inoxydable double paroi qui garde vos boissons fraîches 24 h ou chaudes 12 h. Bouchon étanche à boucle et housse de transport incluse.',
+    desc_es: 'Botella de acero inoxidable de doble pared que mantiene las bebidas frías 24 h o calientes 12 h. Tapa hermética con asa y funda de transporte incluidas.',
+    desc_en: 'Double-wall stainless steel bottle that keeps drinks cold for 24h or hot for 12h. Leakproof loop lid and carry sleeve included.',
+    specs: ['Capacité : 1 L sans BPA', 'Isolation 24 h froid / 12 h chaud', 'Acier inox 304 double paroi', 'Bouchon étanche à mousqueton'],
+    specs_es: ['Capacidad: 1 L sin BPA', 'Aislamiento 24 h frío / 12 h calor', 'Acero inox 304 de doble pared', 'Tapa hermética con mosquetón'],
+    specs_en: ['1 L capacity, BPA-free', '24h cold / 12h hot insulation', 'Double-wall 304 stainless steel', 'Leakproof lid with carabiner loop'],
+  },
+  {
+    slug: 'ballon-football-match-pro-taille-5', cat: 'sports', sub: 'plein-air',
+    img: '/images/prod-football.png', fallback: '/images/cat-sports.png', sku: 'SDJ-SPO-005',
+    price: 7500, compare: null, stock: 28, featured: 0, isNew: 1, offer: 0,
+    name: 'Ballon de Football Match Pro Taille 5', name_es: 'Balón de Fútbol Match Pro Talla 5', name_en: 'Match Pro Size 5 Football',
+    desc: 'Ballon de football taille 5 cousu à la machine avec revêtement antidérapant et bladder latex pour un rebond régulier. Idéal pour les matchs sur gazon et terrain sec.',
+    desc_es: 'Balón de fútbol talla 5 cosido a máquina con revestimiento antideslizante y cámara de látex para un bote regular. Ideal para partidos en césped y tierra.',
+    desc_en: 'Size 5 machine-stitched football with a grippy surface and latex bladder for a consistent bounce. Great for matches on grass and dry pitches.',
+    specs: ['Taille officielle 5', 'Revêtement PU antidérapant', 'Coutures machine renforcées', 'Bladder latex haute tenue'],
+    specs_es: ['Talla oficial 5', 'Revestimiento PU antideslizante', 'Costuras a máquina reforzadas', 'Cámara de látex de alta resistencia'],
+    specs_en: ['Official size 5', 'Non-slip PU cover', 'Reinforced machine stitching', 'Durable latex bladder'],
+  },
 ];
 
 // [key, first-release text, new text]: a text the owner has edited is left alone
@@ -296,6 +577,59 @@ async function applyNewCategories() {
 
     for (const [key, old, next] of SLOGAN) await t.prepare('UPDATE settings SET value = ? WHERE key = ? AND value = ?').run(next, key, old);
     await t.prepare("INSERT INTO settings (key, value) VALUES ('brief_categories', '1')").run();
+  });
+}
+
+// Phase 6: a full shop window. Sports arrives with the other categories that
+// opened without products, and every category gets a cover that matches.
+async function fillCatalogue() {
+  const flag = "SELECT 1 AS ok FROM settings WHERE key = 'full_catalogue_v1'";
+  if (await db.prepare(flag).get()) return;
+  await db.tx(async (t) => {
+    await t.exec('SELECT pg_advisory_xact_lock(727001)');
+    if (await t.prepare(flag).get()) return;
+
+    const find = (slug) => t.prepare('SELECT id FROM categories WHERE slug = ?').get(slug);
+    const add = (slug, fr, es, en, image, parent, order) => t.prepare(
+      'INSERT INTO categories (slug, name, name_es, name_en, image_url, parent_id, sort_order, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, 1) ON CONFLICT (slug) DO NOTHING'
+    ).run(slug, fr, es, en, image, parent, order);
+
+    for (const [slug, image, fr, es, en] of CATEGORY_COVERS) {
+      await t.prepare('UPDATE categories SET image_url = ?, description = ?, description_es = ?, description_en = ? WHERE slug = ?')
+        .run(image, fr, es, en, slug);
+    }
+
+    const [sportsSlug, sportsFr, sportsEs, sportsEn, sportsImage, sportsSubs] = MAIN_CATEGORIES.find((c) => c[0] === 'sports');
+    await add(sportsSlug, sportsFr, sportsEs, sportsEn, sportsImage, null, MAIN_CATEGORIES.findIndex((c) => c[0] === sportsSlug) + 1);
+    await t.prepare('UPDATE categories SET description = ?, description_es = ?, description_en = ?, image_url = ? WHERE slug = ?')
+      .run(...SPORTS_DESCRIPTION, sportsImage, sportsSlug);
+    const sports = await find(sportsSlug);
+    for (const [i, [slug, fr, es, en]] of sportsSubs.entries()) await add(slug, fr, es, en, '', sports.id, 10 + i);
+
+    const insert = t.prepare(`
+      INSERT INTO products (
+        name, name_es, name_en, slug, category_id, subcategory_id,
+        price_xof, compare_price_xof, description, description_es, description_en,
+        stock, sku, image_url, gallery_json,
+        specs_json, specs_es_json, specs_en_json,
+        is_featured, is_new, is_offer, is_active
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+      ON CONFLICT (slug) DO NOTHING
+    `);
+    for (const p of CATALOGUE_PRODUCTS) {
+      const cat = await find(p.cat);
+      const sub = await find(p.sub);
+      if (!cat || !sub) continue;
+      await insert.run(
+        p.name, p.name_es, p.name_en, p.slug, cat.id, sub.id,
+        p.price, p.compare, p.desc, p.desc_es, p.desc_en,
+        p.stock, p.sku, p.img, JSON.stringify([p.img, p.fallback]),
+        JSON.stringify(p.specs), JSON.stringify(p.specs_es), JSON.stringify(p.specs_en),
+        p.featured, p.isNew, p.offer
+      );
+    }
+
+    await t.prepare("INSERT INTO settings (key, value) VALUES ('full_catalogue_v1', '1')").run();
   });
 }
 
@@ -453,6 +787,7 @@ function initDatabase() {
     await addOrderLanguage();
     await addPaymentMethods();
     await applyNewCategories();
+    await fillCatalogue();
     await replacePlaceholderSettings();
   })().catch((err) => {
     ready = undefined; // try again on the next request

@@ -168,8 +168,12 @@
     }, 2400);
   }
 
+  const ASSET_VERSION = '20261226';
+
   function safeImg(url) {
-    return url || '/images/cat-mobile.png';
+    const src = url || '/images/cat-mobile.png';
+    if (!src.startsWith('/images/') || src.includes('v=')) return src;
+    return `${src}${src.includes('?') ? '&' : '?'}v=${ASSET_VERSION}`;
   }
 
   // ─── Cart Operations ──────────────────────────────────────────
@@ -811,7 +815,7 @@
     // Phone home screen (shown under 720px, the desktop one is hidden there)
     const maxDisc = Math.max(0, ...offers.map((p) => discountPercent(p.price_xof, p.compare_price_xof) || 0));
     const bannerProd = offers[0] || all[0];
-    const catIcon = (c) => (/mobile|phone/.test(c.slug) ? 'smartphone' : /maison|cuisine/.test(c.slug) ? 'cookingPot' : /^auto|voiture/.test(c.slug) ? 'catCar' : /homme|femme|mode/.test(c.slug) ? 'user' : /educ|papet|ecole/.test(c.slug) ? 'catEducation' : 'box');
+    const catIcon = (c) => (/mobile|phone/.test(c.slug) ? 'smartphone' : /maison|cuisine/.test(c.slug) ? 'cookingPot' : /^auto|voiture/.test(c.slug) ? 'catCar' : /homme|femme|mode/.test(c.slug) ? 'user' : /educ|papet|ecole/.test(c.slug) ? 'catEducation' : /sport|fitness|plein/.test(c.slug) ? 'catSports' : 'box');
     const tile = (href, icon, label) => `<a href="${href}" data-nav="${href}" class="m-tile">${ic(icon, 34)}<span>${esc(label)}</span></a>`;
     const mGrid = (title, list, href) =>
       list.length
