@@ -207,7 +207,7 @@ const ENGLISH_SETTINGS = {
   hero_title_en: 'Tech & everyday essentials, delivered fast',
   hero_subtitle_en: 'Mobile, computing and home essentials chosen to last. Pay easily with Wave, Orange Money or on delivery.',
   hero_cta_en: 'Explore the shop',
-  promo_bar_en: 'FREE delivery in Dakar from 50,000 FCFA · Wave, Orange Money & cash on delivery',
+  promo_bar_en: 'FREE delivery in Dakar from 15,000 FCFA · Wave, Orange Money & cash on delivery',
 };
 
 async function addEnglish() {
@@ -753,6 +753,29 @@ async function addSpecLanguages() {
   });
 }
 
+// Free delivery from 15 000 FCFA and the shop's Facebook page. Runs once so later
+// admin edits are kept.
+const FACEBOOK_URL = 'https://www.facebook.com/people/Sidjong-Sn/61598036221664/';
+async function applyStoreUpdates() {
+  const flagKey = 'store_updates_2026_12';
+  if (await db.prepare('SELECT 1 AS ok FROM settings WHERE key = ?').get(flagKey)) return;
+  await db.tx(async (t) => {
+    await t.exec('SELECT pg_advisory_xact_lock(727001)');
+    if (await t.prepare('SELECT 1 AS ok FROM settings WHERE key = ?').get(flagKey)) return;
+    await t.prepare('UPDATE delivery_zones SET free_above_xof = 15000 WHERE free_above_xof IS NOT NULL').run();
+    const promos = [
+      ['promo_bar_fr', '50 000 FCFA', '15 000 FCFA'],
+      ['promo_bar_es', '50.000 FCFA', '15.000 FCFA'],
+      ['promo_bar_en', '50,000 FCFA', '15,000 FCFA'],
+    ];
+    for (const [key, from, to] of promos) {
+      await t.prepare('UPDATE settings SET value = REPLACE(value, ?, ?) WHERE key = ? AND value LIKE ?').run(from, to, key, `%${from}%`);
+    }
+    await t.prepare("UPDATE settings SET value = ? WHERE key = 'facebook_url' AND COALESCE(value, '') = ''").run(FACEBOOK_URL);
+    await t.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING').run(flagKey, '1');
+  });
+}
+
 // Customer language saved with each order, so later status emails match it
 async function addOrderLanguage() {
   const done = await db.prepare("SELECT 1 AS ok FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'orders' AND column_name = 'lang'").get();
@@ -789,6 +812,7 @@ function initDatabase() {
     await applyNewCategories();
     await fillCatalogue();
     await replacePlaceholderSettings();
+    await applyStoreUpdates();
   })().catch((err) => {
     ready = undefined; // try again on the next request
     throw err;
@@ -833,10 +857,10 @@ async function seedIfEmpty(db) {
     hero_subtitle_es: 'Accesorios móviles, informática y esenciales del hogar seleccionados para durar. Paga fácil con Wave, Orange Money o contra entrega.',
     hero_cta_fr: 'Découvrir la boutique',
     hero_cta_es: 'Explorar la tienda',
-    promo_bar_fr: 'Livraison GRATUITE à Dakar dès 50 000 FCFA · Paiement Wave, Orange Money & à la livraison',
-    promo_bar_es: 'Envío GRATIS en Dakar desde 50.000 FCFA · Pago Wave, Orange Money y contra entrega',
+    promo_bar_fr: 'Livraison GRATUITE à Dakar dès 15 000 FCFA · Paiement Wave, Orange Money & à la livraison',
+    promo_bar_es: 'Envío GRATIS en Dakar desde 15.000 FCFA · Pago Wave, Orange Money y contra entrega',
     instagram_url: 'https://www.instagram.com/sidjongstore',
-    facebook_url: '',
+    facebook_url: FACEBOOK_URL,
     tiktok_url: 'https://www.tiktok.com/@sidjong.store',
     currency: 'FCFA',
   };
@@ -1206,7 +1230,7 @@ async function seedIfEmpty(db) {
       'Dakar Centro',
       'Plateau, Médina, Fann, Point E, Fass, Colobane, Gueule Tapée',
       1500,
-      50000,
+      15000,
       '2h à 4h (même jour)',
       '2h a 4h (mismo día)',
       1
@@ -1216,7 +1240,7 @@ async function seedIfEmpty(db) {
       'Dakar Norte y Almadies',
       'Almadies, Ngor, Yoff, Ouakam, Mermoz, Sacré-Cœur, Liberté, Parcelles Assainies',
       2000,
-      50000,
+      15000,
       'Même jour (3h à 6h)',
       'Mismo día (3h a 6h)',
       2
@@ -1226,7 +1250,7 @@ async function seedIfEmpty(db) {
       'Suburbios y Rufisque',
       'Pikine, Guédiawaye, Thiaroye, Mbao, Keur Massar, Rufisque, Bargny',
       2500,
-      60000,
+      15000,
       '24h ouvrées',
       '24h laborables',
       3
@@ -1236,7 +1260,7 @@ async function seedIfEmpty(db) {
       'Thiès, Mbour y Saly',
       'Diamniadio, Thiès, Mbour, Saly, Somone, Popenguine, Tivaouane',
       3000,
-      80000,
+      15000,
       '24h à 48h',
       '24h a 48h',
       4
@@ -1246,7 +1270,7 @@ async function seedIfEmpty(db) {
       'Otras regiones de Senegal',
       'Saint-Louis, Touba, Kaolack, Ziguinchor, Louga, Diourbel, Tambacounda, Kolda',
       4000,
-      100000,
+      15000,
       '48h à 72h',
       '48h a 72h',
       5
