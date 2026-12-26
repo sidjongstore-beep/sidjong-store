@@ -68,6 +68,20 @@
 
   const countryInfo = (code = state.country) => COUNTRIES.find((c) => c.code === code) || null;
   const countryKnown = (code) => COUNTRIES.some((c) => c.code === code);
+
+  // Admin hides countries from Ajustes → storefront_countries_json lists the visible ISO codes; empty means all.
+  function storefrontCountries() {
+    try {
+      const parsed = JSON.parse(state.settings.storefront_countries_json || '[]');
+      if (Array.isArray(parsed) && parsed.length) {
+        const visible = new Set(parsed.map((c) => String(c || '').toUpperCase()).filter(countryKnown));
+        if (visible.size) return COUNTRIES.filter((c) => visible.has(c.code));
+      }
+    } catch {
+      // fall through to the full list when the setting is missing or malformed
+    }
+    return COUNTRIES;
+  }
   const flagImg = (code, cls = 'flag') =>
     `<img class="${cls}" src="/flags/${String(code || 'sn').toLowerCase()}.svg" alt="" width="20" height="15" loading="lazy" />`;
 
@@ -364,7 +378,7 @@
     if (document.getElementById('country-modal')) return;
     pickerReturnFocus = document.activeElement;
     const collator = new Intl.Collator(state.lang);
-    const options = COUNTRIES
+    const options = storefrontCountries()
       .map((c) => ({ code: c.code, name: countryLabel(c.code), dial: c.dial }))
       .sort((a, b) => collator.compare(a.name, b.name));
 
@@ -436,7 +450,7 @@
   }
 
   function setCountry(code) {
-    if (!countryKnown(code)) return;
+    if (!storefrontCountries().some((c) => c.code === code)) return;
     state.country = code;
     localStorage.setItem(COUNTRY_KEY, code);
     updateCountryButton();
@@ -1714,15 +1728,16 @@
     state.collections = data.collections || [];
     state.zones = data.delivery_zones || [];
     state.methods = data.payment_methods || [];
-    if (!countryKnown(state.country)) {
+    const available = storefrontCountries();
+    if (!available.some((c) => c.code === state.country)) {
       let active = [];
       try {
-        active = JSON.parse(state.settings.countries_json || '[]').filter((c) => c && c.active && countryKnown(c.code));
+        active = JSON.parse(state.settings.countries_json || '[]').filter((c) => c && c.active && available.some((a) => a.code === c.code));
       } catch {
         active = [];
       }
-      const zoneCountry = state.zones.find((z) => countryKnown(z.country_code))?.country_code;
-      state.country = active[0]?.code || zoneCountry || 'SN';
+      const zoneCountry = state.zones.find((z) => available.some((a) => a.code === z.country_code))?.country_code;
+      state.country = active[0]?.code || zoneCountry || (available.some((c) => c.code === 'SN') ? 'SN' : available[0]?.code) || 'SN';
     }
 
     applyShellTranslations();

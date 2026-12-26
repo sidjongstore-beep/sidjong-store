@@ -1092,7 +1092,7 @@
         <div class="panel-head">
           <div class="panel-title">
             <h3>Zonas y tarifas de envío (FCFA)</h3>
-            <small>El cliente elige su país entre todos los países del mundo (con bandera) y solo ve las zonas de envío y los métodos de pago disponibles en ese país.</small>
+            <small>El cliente elige su país entre los países activos (ver panel «Países visibles en la tienda») y solo ve las zonas de envío y los métodos de pago disponibles en ese país.</small>
           </div>
           <button type="button" class="btn btn-primary" id="new-zone-btn">+ Añadir zona</button>
         </div>
@@ -1138,6 +1138,7 @@
       })
     );
     renderPayments(content);
+    renderStoreCountries(content);
   }
 
   function renderPayments(content) {
@@ -1201,6 +1202,84 @@
         }
       })
     );
+  }
+
+  async function renderStoreCountries(content) {
+    const data = await api('/api/admin/settings').catch(() => ({ settings: {} }));
+    state.settings = data.settings || {};
+    const countries = sortedCountries();
+    if (!countries.length) return;
+    let visible = null;
+    try {
+      const parsed = JSON.parse(state.settings.storefront_countries_json || '[]');
+      if (Array.isArray(parsed) && parsed.length) visible = new Set(parsed.map((c) => String(c || '').toUpperCase()));
+    } catch {
+      visible = null;
+    }
+    const isOn = (code) => !visible || visible.has(code);
+    const panel = document.createElement('div');
+    panel.className = 'panel';
+    panel.innerHTML = `
+      <div class="panel-head">
+        <div class="panel-title">
+          <h3>Países visibles en la tienda</h3>
+          <small>Desmarca los países que no quieres ofrecer: desaparecen del selector de país de la tienda. Si un cliente tenía guardado un país desactivado, la tienda le propone un país activo.</small>
+        </div>
+        <button type="button" class="btn btn-primary" id="sc-save">Guardar países</button>
+      </div>
+      <div class="sc-tools">
+        <input id="sc-search" class="cell-input" placeholder="Buscar país…" aria-label="Buscar país" autocomplete="off" />
+        <span class="pill pill-navy" id="sc-count" aria-live="polite"></span>
+        <button type="button" class="btn btn-outline btn-sm" id="sc-all">Activar todos</button>
+      </div>
+      <div class="country-checks sc-list" id="sc-list" role="group" aria-label="Países visibles en la tienda">
+        ${countries.map((c) => `<label data-name="${esc(c.name)}" data-code="${c.code}"><input type="checkbox" value="${c.code}" ${isOn(c.code) ? 'checked' : ''} />${adminFlag(c.code)}<span>${esc(c.name)}</span></label>`).join('')}
+      </div>
+    `;
+    content.appendChild(panel);
+
+    const list = panel.querySelector('#sc-list');
+    const search = panel.querySelector('#sc-search');
+    const count = panel.querySelector('#sc-count');
+    const allBtn = panel.querySelector('#sc-all');
+    const checks = [...list.querySelectorAll('input[type="checkbox"]')];
+    const refreshCount = () => {
+      const on = checks.filter((i) => i.checked).length;
+      count.textContent = `${on} de ${checks.length} activos`;
+      count.classList.toggle('pill-green', on === checks.length);
+      count.classList.toggle('pill-navy', on !== checks.length);
+    };
+    refreshCount();
+    list.addEventListener('change', refreshCount);
+    allBtn.addEventListener('click', () => {
+      checks.forEach((i) => {
+        if (i.closest('label').style.display !== 'none') i.checked = true;
+      });
+      refreshCount();
+    });
+    search.addEventListener('input', () => {
+      const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      const q = fold(search.value.trim());
+      [...list.children].forEach((label) => {
+        label.style.display = !q || fold(label.dataset.name).includes(q) || label.dataset.code.toLowerCase().includes(q) ? '' : 'none';
+      });
+      allBtn.textContent = q ? 'Activar los mostrados' : 'Activar todos';
+    });
+    panel.querySelector('#sc-save').addEventListener('click', async () => {
+      const codes = checks.filter((i) => i.checked).map((i) => i.value);
+      if (!codes.length) {
+        toast('Activa al menos un país para la tienda', true);
+        return;
+      }
+      const value = codes.length === countries.length ? '' : JSON.stringify(codes);
+      try {
+        const res = await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ storefront_countries_json: value }) });
+        state.settings = res.settings || state.settings;
+        toast(codes.length === countries.length ? 'Todos los países están visibles en la tienda' : `Ajustes guardados. La tienda muestra ${codes.length} país(es).`);
+      } catch (err) {
+        toast(err.message, true);
+      }
+    });
   }
 
   function openPaymentModal(m) {
@@ -1310,9 +1389,18 @@
           <div class="field"><label>Plazo estimado (FR)</label><input id="zf-time" value="${esc(z?.estimated_time || '')}" placeholder="2h à 4h" /></div>
           <div class="field"><label>Plazo estimado (ES)</label><input id="zf-time-es" value="${esc(z?.estimated_time_es || '')}" placeholder="2h a 4h" /></div>
           <div class="field"><label>Plazo estimado (EN)</label><input id="zf-time-en" value="${esc(z?.estimated_time_en || '')}" /></div>
-          <div class="field"><label>País</label><select id="zf-country">
-            ${sortedCountries().map((c) => `<option value="${c.code}" ${c.code === zoneCountry ? 'selected' : ''}>${esc(c.name)} (${c.code})</option>`).join('')}
-          </select></div>
+          <div class="field">
+            <label for="zf-country-btn">País</label>
+            <button type="button" id="zf-country-btn" class="country-select-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="zf-country-panel">
+              <span class="country-select-value" id="zf-country-value"></span>
+              ${window.icon('chevronDown', 16)}
+            </button>
+            <input type="hidden" id="zf-country" value="${esc(zoneCountry)}" />
+            <div class="country-select-panel hide" id="zf-country-panel">
+              <input type="search" id="zf-country-search" class="cell-input" placeholder="Buscar país…" autocomplete="off" aria-label="Buscar país" />
+              <div class="country-select-list" id="zf-country-list" role="listbox" aria-label="País"></div>
+            </div>
+          </div>
           <div class="field"><label>Orden</label><input id="zf-order" type="number" value="${esc(z?.sort_order ?? 1)}" /></div>
         </div>
         <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:8px;">
@@ -1321,6 +1409,63 @@
         </div>
       </form>`
     );
+    const countryInput = document.getElementById('zf-country');
+    const countryBtn = document.getElementById('zf-country-btn');
+    const countryValue = document.getElementById('zf-country-value');
+    const countryPanel = document.getElementById('zf-country-panel');
+    const countrySearch = document.getElementById('zf-country-search');
+    const countryList = document.getElementById('zf-country-list');
+    const countryOptions = sortedCountries();
+    const foldCountry = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const paintCountryValue = () => {
+      const current = countryOptions.find((c) => c.code === countryInput.value) || countryOptions[0];
+      countryValue.innerHTML = `${adminFlag(current.code)}<span>${esc(current.name)} (${current.code})</span>`;
+    };
+    const renderCountryOptions = (query = '') => {
+      const q = foldCountry(query.trim());
+      const matches = countryOptions.filter((c) => !q || foldCountry(c.name).includes(q) || c.code.toLowerCase().includes(q));
+      countryList.innerHTML = matches.length
+        ? matches.map((c) => `<button type="button" class="country-select-option${c.code === countryInput.value ? ' active' : ''}" role="option" aria-selected="${c.code === countryInput.value}" data-code="${c.code}">${adminFlag(c.code)}<span>${esc(c.name)}</span><code>${c.code}</code></button>`).join('')
+        : '<p class="country-select-empty">Ningún país coincide.</p>';
+    };
+    const closeCountryPanel = () => {
+      countryPanel.classList.add('hide');
+      countryBtn.setAttribute('aria-expanded', 'false');
+    };
+    const openCountryPanel = () => {
+      renderCountryOptions(countrySearch.value);
+      countryPanel.classList.remove('hide');
+      countryBtn.setAttribute('aria-expanded', 'true');
+      countrySearch.focus();
+    };
+    paintCountryValue();
+    countryBtn.addEventListener('click', () => {
+      if (countryPanel.classList.contains('hide')) openCountryPanel();
+      else closeCountryPanel();
+    });
+    countrySearch.addEventListener('input', () => renderCountryOptions(countrySearch.value));
+    countrySearch.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        countryList.querySelector('.country-select-option')?.click();
+      }
+    });
+    countryPanel.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        closeCountryPanel();
+        countryBtn.focus();
+      }
+    });
+    countryList.addEventListener('click', (e) => {
+      const opt = e.target.closest('[data-code]');
+      if (!opt) return;
+      countryInput.value = opt.dataset.code;
+      paintCountryValue();
+      countrySearch.value = '';
+      closeCountryPanel();
+      countryBtn.focus();
+    });
     document.getElementById('zf-cancel').addEventListener('click', closeModal);
     document.getElementById('zone-form').addEventListener('submit', async (e) => {
       e.preventDefault();
