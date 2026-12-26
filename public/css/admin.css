@@ -177,6 +177,21 @@ svg { flex: none; }
 .btn-outline:hover { background: var(--navy); color: #fff; }
 .btn-danger { background: var(--red-soft); color: var(--red); }
 .btn-sm { min-height: 32px; padding: 0 12px; font-size: .78rem; }
+.btn:disabled { opacity: .55; cursor: progress; }
+.row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.nowrap { white-space: nowrap; }
+
+/* Orders waiting for validation in the messages inbox */
+.pending-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.pending-item { display: grid; gap: 8px; padding: 12px 14px; border-radius: 18px; background: var(--soft); }
+.pending-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.pending-id { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pending-id strong { font-size: 1rem; color: var(--navy); white-space: nowrap; }
+.pending-id small { font-size: .78rem; color: var(--muted); }
+.pending-total { font-size: 1.02rem; color: var(--navy); white-space: nowrap; }
+.pending-info { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: .84rem; line-height: 1.5; color: var(--muted); }
+.pending-info b { color: var(--text); }
+.pending-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 
 /* Tables */
 .table-wrap { overflow-x: auto; }
