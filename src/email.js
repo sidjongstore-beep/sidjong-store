@@ -729,12 +729,162 @@ async function notifyOrderStatus(order, settings, previousStatus) {
   return sendResendEmail(payload);
 }
 
+// ─── Payment confirmation (FR / ES / EN) ────────────────────────
+
+const PAYMENT_CONFIRMED_COPY = {
+  fr: {
+    heading: 'Paiement confirmé',
+    statusLabel: 'Paiement',
+    paidLabel: 'Payé',
+    refLabel: 'Référence de paiement',
+    subject: (n, s) => `Paiement reçu pour votre commande ${n} — ${s}`,
+    message: (c) => `Nous avons bien reçu votre paiement de ${c.total} (${c.method}) pour la commande ${c.number}. Merci !`,
+  },
+  es: {
+    heading: 'Pago confirmado',
+    statusLabel: 'Pago',
+    paidLabel: 'Pagado',
+    refLabel: 'Referencia de pago',
+    subject: (n, s) => `Pago recibido para tu pedido ${n} — ${s}`,
+    message: (c) => `Hemos recibido tu pago de ${c.total} (${c.method}) para el pedido ${c.number}. ¡Gracias!`,
+  },
+  en: {
+    heading: 'Payment confirmed',
+    statusLabel: 'Payment',
+    paidLabel: 'Paid',
+    refLabel: 'Payment reference',
+    subject: (n, s) => `Payment received for your order ${n} — ${s}`,
+    message: (c) => `We have received your payment of ${c.total} (${c.method}) for order ${c.number}. Thank you!`,
+  },
+};
+
+function buildPaymentConfirmedEmail(order, settings, langInput) {
+  const lang = LANGS.has(langInput) ? langInput : 'fr';
+  const payCopy = PAYMENT_CONFIRMED_COPY[lang];
+  const copy = RECEIPT_COPY[lang];
+  const store = settings.store_name || 'SIDJONG';
+  const currency = settings.currency || 'FCFA';
+  const money = (v) => formatMoney(v, lang, currency);
+  const items = Array.isArray(order.items) ? order.items : [];
+  const delivery = [order.address, order.city, order.zone_name].filter(Boolean).join(', ');
+  const method = copy.methods[order.payment_method] || order.payment_method || '';
+  const message = payCopy.message({
+    number: order.order_number,
+    store,
+    method,
+    total: money(order.total_xof),
+  });
+  const footer = copy.footer(settings);
+  const subject = payCopy.subject(order.order_number, store).replace(/[\r\n]+/g, ' ').slice(0, 180);
+
+  const rows = [
+    [copy.order, order.order_number],
+    [payCopy.statusLabel, payCopy.paidLabel],
+    [copy.total, money(order.total_xof)],
+    [copy.payment, method],
+    order.payment_ref ? [payCopy.refLabel, order.payment_ref] : null,
+    [copy.deliverTo, delivery || '—'],
+  ].filter(Boolean);
+
+  const itemsText = items.map((it) => `${it.qty} × ${itemNameForLang(it, lang)}`).join('\n');
+
+  const text = [
+    `${store} — ${payCopy.heading}`,
+    '',
+    message,
+    '',
+    ...rows.map(([label, value]) => `${label}: ${value}`),
+    '',
+    `${copy.items}:`,
+    itemsText,
+    '',
+    footer,
+  ].join('\n').replace(/\n{3,}/g, '\n\n');
+
+  const rowsHtml = rows
+    .map(
+      ([label, value]) => `
+        <tr>
+          <td style="padding:6px 16px 6px 0;color:#56635f;font-size:13px;white-space:nowrap;vertical-align:top">${escapeHtml(label)}</td>
+          <td style="padding:6px 0;color:#16201f;font-size:14px;line-height:1.5">${escapeHtml(value)}</td>
+        </tr>`
+    )
+    .join('');
+
+  const itemsHtml = items
+    .map(
+      (it) => `
+        <tr>
+          <td style="padding:6px 0;color:#16201f;font-size:14px">${escapeHtml(it.qty)} × ${escapeHtml(itemNameForLang(it, lang))}</td>
+        </tr>`
+    )
+    .join('');
+
+  const html = `<!DOCTYPE html>
+<html lang="${lang}">
+  <body style="margin:0;padding:24px 12px;background:#eef1ee;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:18px;overflow:hidden">
+      <tr>
+        <td style="padding:22px 24px;background:#12393a;color:#ffffff">
+          <div style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;opacity:.75">${escapeHtml(store)}</div>
+          <div style="margin-top:6px;font-size:21px;font-weight:600">${escapeHtml(payCopy.heading)}</div>
+          <div style="margin-top:4px;font-size:14px;opacity:.85">${escapeHtml(order.order_number)}</div>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:20px 24px 10px;color:#16201f;font-size:15px;line-height:1.6">${escapeHtml(message)}</td>
+      </tr>
+      <tr>
+        <td style="padding:0 24px 4px">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rowsHtml}</table>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:10px 24px 22px">
+          <div style="font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#56635f;padding-bottom:4px">${escapeHtml(copy.items)}</div>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${itemsHtml}</table>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:14px 24px;background:#eef1ee;color:#56635f;font-size:13px;line-height:1.5">${escapeHtml(footer)}</td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+
+  return { subject, html, text };
+}
+
+async function notifyPaymentConfirmed(order, settings) {
+  if (String(order.payment_status || '') !== 'paid') return { sent: false, reason: 'not_paid' };
+  const recipient = String(order.customer_email || '').trim();
+  if (!EMAIL_RE.test(recipient)) return { sent: false, reason: 'no_customer_email' };
+
+  const apiKey = resendApiKey();
+  if (!apiKey) return { sent: false, reason: 'not_configured' };
+
+  const store = settings || {};
+  const { subject, html, text } = buildPaymentConfirmedEmail(order, store, order.lang);
+  const payload = {
+    from: String(process.env.RESEND_FROM || DEFAULT_FROM).trim(),
+    to: [recipient],
+    subject,
+    html,
+    text,
+  };
+  const replyTo = String(store.email || '').trim();
+  if (EMAIL_RE.test(replyTo)) payload.reply_to = replyTo;
+  return sendResendEmail(payload);
+}
+
 module.exports = {
   notifyOrderByEmail,
   notifyCustomerReceipt,
   notifyOrderStatus,
+  notifyPaymentConfirmed,
   buildOrderEmail,
   buildCustomerReceiptEmail,
   buildOrderStatusEmail,
+  buildPaymentConfirmedEmail,
   orderEmailRecipient,
 };

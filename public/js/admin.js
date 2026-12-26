@@ -1012,7 +1012,7 @@
             <select id="of-status">
               ${Object.entries(ORDER_STATUS_LABELS).map(([k, [lbl]]) => `<option value="${k}" ${o.order_status === k ? 'selected' : ''}>${lbl}</option>`).join('')}
             </select>
-            <small style="color:var(--muted);font-size:0.8rem;">Si cambias el estado y el cliente dejó su email, recibirá un aviso por correo.</small>
+            <small style="color:var(--muted);font-size:0.8rem;">Si cambias el estado o marcas el pago como recibido y el cliente dejó su email, recibirá un aviso por correo.</small>
           </div>
           <div class="field">
             <label>Estado del pago</label>

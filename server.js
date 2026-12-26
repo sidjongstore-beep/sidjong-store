@@ -22,7 +22,7 @@ const {
   saveBase64DataUrl,
   parseMultipartSingleFile,
 } = require('./src/upload');
-const { notifyOrderByEmail, notifyCustomerReceipt, notifyOrderStatus } = require('./src/email');
+const { notifyOrderByEmail, notifyCustomerReceipt, notifyOrderStatus, notifyPaymentConfirmed } = require('./src/email');
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -1213,11 +1213,16 @@ async function handler(req, res) {
 
       const updated = await db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
       const orderResult = formatOrder(updated);
+      const statusChanged = nextStatus !== existing.order_status;
+      const paymentConfirmed = nextPayStatus === 'paid' && nextPayStatus !== existing.payment_status;
       let customerNotified = false;
-      if (nextStatus !== existing.order_status) {
+      if (statusChanged || paymentConfirmed) {
         const settings = await getSettingsMap();
-        const emailResult = await notifyOrderStatus(orderResult, settings, existing.order_status);
-        customerNotified = Boolean(emailResult.sent);
+        const results = await Promise.all([
+          statusChanged ? notifyOrderStatus(orderResult, settings, existing.order_status) : null,
+          paymentConfirmed ? notifyPaymentConfirmed(orderResult, settings) : null,
+        ]);
+        customerNotified = results.some((r) => r && r.sent);
       }
       return sendJson(res, 200, { order: orderResult, customer_notified: customerNotified });
     }
