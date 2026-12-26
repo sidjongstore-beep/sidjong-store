@@ -168,8 +168,12 @@
     }, 2400);
   }
 
+  const ASSET_VERSION = '20261226';
+
   function safeImg(url) {
-    return url || '/images/cat-mobile.png';
+    const src = url || '/images/cat-mobile.png';
+    if (!src.startsWith('/images/') || src.includes('v=')) return src;
+    return `${src}${src.includes('?') ? '&' : '?'}v=${ASSET_VERSION}`;
   }
 
   // ─── Cart Operations ──────────────────────────────────────────
