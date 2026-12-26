@@ -168,7 +168,7 @@
     }, 2400);
   }
 
-  const ASSET_VERSION = '20261226';
+  const ASSET_VERSION = '20261226b';
 
   function safeImg(url) {
     const src = url || '/images/cat-mobile.png';
