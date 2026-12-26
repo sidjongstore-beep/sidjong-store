@@ -208,6 +208,37 @@ td .expiry-pill { margin-top: 4px; }
 .check-row label { display: inline-flex; align-items: center; gap: 6px; font-size: .88rem; font-weight: 700; cursor: pointer; }
 .check-row input { accent-color: var(--navy); }
 
+/* Markets panel (países, monedas y pagos) */
+.panel-title { flex: 1 1 260px; display: flex; flex-direction: column; gap: 4px; min-width: 0; max-width: 76ch; }
+.panel-title small { font-size: .82rem; color: var(--muted); line-height: 1.5; }
+.market-table th, .market-table td { padding-left: 0; }
+.market-table td { padding-top: 8px; padding-bottom: 8px; }
+.market-table th:first-child, .market-table td:first-child { width: 108px; }
+.market-table th:nth-child(3), .market-table td:nth-child(3) { width: 128px; }
+.market-table th:last-child, .market-table td:last-child { width: 84px; }
+.market-table td:nth-child(2) .cell-input { max-width: 380px; }
+.cell-input { width: 100%; min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--border); background: var(--soft); font-size: .88rem; font-weight: 600; }
+.cell-input::placeholder { color: var(--ink-soft); opacity: .6; font-weight: 500; }
+.cell-input:focus { outline: none; background: #fff; border-color: var(--navy); box-shadow: 0 0 0 1px var(--navy); }
+.cell-input.code, .cell-input.currency { padding: 0 8px; text-align: center; font-weight: 800; text-transform: uppercase; }
+.cell-check { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; cursor: pointer; }
+.cell-check input { width: 22px; height: 22px; margin: 0; accent-color: var(--navy); cursor: pointer; }
+.pay-group { margin: 10px 0 4px; }
+.pay-group h4 { margin: 0 0 8px; font-size: .8rem; font-weight: 700; color: var(--ink-soft); }
+.pay-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.pay-chip { position: relative; display: inline-flex; cursor: pointer; }
+.pay-chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.pay-chip span { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--border); background: var(--soft); font-size: .85rem; font-weight: 700; color: var(--muted); }
+.pay-chip span::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--teal-mid); }
+.pay-chip input:checked + span { background: var(--navy); border-color: var(--navy); color: #fff; }
+.pay-chip input:checked + span::before { background: var(--lime); }
+.pay-chip input:focus-visible { outline: none; }
+.pay-chip input:focus-visible + span { outline: 2px solid var(--navy); outline-offset: 2px; }
+.panel-foot { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+@media (prefers-reduced-motion: no-preference) {
+  .pay-chip span { transition: background .2s, color .2s, border-color .2s; }
+}
+
 /* Upload */
 .upload-box { display: flex; gap: 14px; align-items: center; border: 1px dashed #a3c4bc; background: var(--soft); border-radius: var(--radius); padding: 12px; }
 .upload-box > div { min-width: 0; }

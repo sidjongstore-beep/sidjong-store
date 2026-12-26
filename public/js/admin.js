@@ -1049,22 +1049,29 @@
     const { countries, payments } = await api('/api/admin/markets');
     const labels = { wave: 'Wave', orange_money: 'Orange Money', cod: 'Contra entrega' };
     const row = (c) => `<tr data-country>
-      <td><input data-k="code" maxlength="2" size="3" value="${esc(c.code || '')}" /></td>
-      <td><input data-k="name" value="${esc(c.name || '')}" /></td>
-      <td><input data-k="currency" maxlength="3" size="4" value="${esc(c.currency || '')}" /></td>
-      <td><input data-k="active" type="checkbox" ${c.active ? 'checked' : ''} /></td></tr>`;
+      <td><input class="cell-input code" data-k="code" maxlength="2" value="${esc(c.code || '')}" placeholder="SN" aria-label="Código de país" /></td>
+      <td><input class="cell-input" data-k="name" value="${esc(c.name || '')}" placeholder="Nombre del país" aria-label="País" /></td>
+      <td><input class="cell-input currency" data-k="currency" maxlength="3" value="${esc(c.currency || '')}" placeholder="XOF" aria-label="Moneda" /></td>
+      <td><label class="cell-check"><input data-k="active" type="checkbox" ${c.active ? 'checked' : ''} aria-label="País activo" /></label></td></tr>`;
     const panel = document.createElement('div');
     panel.className = 'panel';
     panel.innerHTML = `
-      <div class="panel-head"><div><h3>Países, monedas y pagos</h3>
-        <small style="color:var(--muted);">Los precios y cobros siguen en FCFA: la moneda es informativa por ahora. Activa un país solo si vas a venderle y añade sus zonas de envío con el mismo código.</small></div></div>
-      <div class="table-wrap"><table>
+      <div class="panel-head">
+        <div class="panel-title">
+          <h3>Países, monedas y pagos</h3>
+          <small>Los precios y cobros siguen en FCFA: la moneda es informativa por ahora. Activa un país solo si vas a venderle y añade sus zonas de envío con el mismo código.</small>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" data-add>+ Añadir país</button>
+      </div>
+      <div class="table-wrap"><table class="market-table">
         <thead><tr><th>Código</th><th>País</th><th>Moneda</th><th>Activo</th></tr></thead>
         <tbody>${countries.map(row).join('')}</tbody>
       </table></div>
-      <button type="button" class="btn btn-outline btn-sm" data-add>+ Añadir país</button>
-      <div class="check-row">${Object.entries(labels).map(([m, l]) => `<label><input type="checkbox" data-pay="${m}" ${payments[m] ? 'checked' : ''} /> ${l}</label>`).join('')}</div>
-      <button type="button" class="btn btn-primary" data-save>Guardar</button>`;
+      <div class="pay-group">
+        <h4>Métodos de pago aceptados</h4>
+        <div class="pay-chips">${Object.entries(labels).map(([m, l]) => `<label class="pay-chip"><input type="checkbox" data-pay="${m}" ${payments[m] ? 'checked' : ''} /><span>${l}</span></label>`).join('')}</div>
+      </div>
+      <div class="panel-foot"><button type="button" class="btn btn-primary" data-save>Guardar</button></div>`;
     content.appendChild(panel);
     panel.querySelector('[data-add]').addEventListener('click', () => panel.querySelector('tbody').insertAdjacentHTML('beforeend', row({})));
     panel.querySelector('[data-save]').addEventListener('click', async () => {
