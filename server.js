@@ -780,48 +780,69 @@ async function handler(req, res) {
     if (pathname === '/api/admin/dashboard' && method === 'GET') {
       const admin = await requireAdmin(req, res);
       if (!admin) return;
-      const stats = {
-        total_products: (await db.prepare('SELECT COUNT(*) AS cnt FROM products').get()).cnt,
-        active_products: (await db.prepare('SELECT COUNT(*) AS cnt FROM products WHERE is_active = 1').get()).cnt,
-        low_stock_products: (await db.prepare('SELECT COUNT(*) AS cnt FROM products WHERE is_active = 1 AND stock <= 5').get()).cnt,
-        total_categories: (await db.prepare('SELECT COUNT(*) AS cnt FROM categories WHERE parent_id IS NULL').get()).cnt,
-        total_subcategories: (await db.prepare('SELECT COUNT(*) AS cnt FROM categories WHERE parent_id IS NOT NULL').get()).cnt,
-        total_orders: (await db.prepare('SELECT COUNT(*) AS cnt FROM orders').get()).cnt,
-        pending_orders: (await db.prepare("SELECT COUNT(*) AS cnt FROM orders WHERE order_status = 'pending'").get()).cnt,
-        revenue_xof: (await db.prepare("SELECT COALESCE(SUM(total_xof), 0) AS total FROM orders WHERE order_status != 'cancelled'").get()).total,
-        unread_messages: (await db.prepare("SELECT COUNT(*) AS cnt FROM contact_messages WHERE status = 'new'").get()).cnt,
-      };
-      const recentOrders = (await db.prepare('SELECT * FROM orders ORDER BY id DESC LIMIT 6').all()).map(formatOrder);
-      const lowStock = (await db
-        .prepare(`
-          SELECT p.*, c.name AS category_name, c.name_es AS category_name_es, c.name_en AS category_name_en, c.slug AS category_slug
-          FROM products p
-          LEFT JOIN categories c ON c.id = p.category_id
-          WHERE p.stock <= 10
-          ORDER BY p.stock ASC
-          LIMIT 6
-        `)
-        .all())
-        .map(formatProduct);
-
-      const today = await db
-        .prepare(`
-          SELECT COUNT(*) AS orders,
-                 COALESCE(SUM(CASE WHEN order_status != 'cancelled' THEN total_xof END), 0) AS sales_xof
-          FROM orders WHERE left(created_at, 10) = left(${NOW}, 10)
-        `)
-        .get();
-
       // Order dates are stored in UTC, which is also Senegal's local time
-      const perDay = db.prepare("SELECT COUNT(*) AS cnt FROM orders WHERE left(created_at, 10) = ? AND order_status != 'cancelled'");
-      const daily = [];
+      const days = [];
       for (let back = 9; back >= 0; back--) {
-        const date = new Date(Date.now() - back * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-        daily.push({ date, orders: (await perDay.get(date)).cnt });
+        days.push(new Date(Date.now() - back * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));
       }
 
-      const validOrders = await db.prepare("SELECT order_status, payment_method, items_json FROM orders WHERE order_status != 'cancelled'").all();
-      const productCategory = new Map((await db.prepare('SELECT id, category_id FROM products').all()).map((p) => [p.id, p.category_id]));
+      // Every dashboard figure comes from one batch of grouped queries run in
+      // parallel, instead of ~25 queries awaited one after another
+      const [counts, dailyRows, recentRows, lowStockRows, validOrders, products, categories] = await Promise.all([
+        db
+          .prepare(`
+            SELECT
+              (SELECT COUNT(*) FROM products) AS total_products,
+              (SELECT COUNT(*) FROM products WHERE is_active = 1) AS active_products,
+              (SELECT COUNT(*) FROM products WHERE is_active = 1 AND stock <= 5) AS low_stock_products,
+              (SELECT COUNT(*) FROM categories WHERE parent_id IS NULL) AS total_categories,
+              (SELECT COUNT(*) FROM categories WHERE parent_id IS NOT NULL) AS total_subcategories,
+              (SELECT COUNT(*) FROM orders) AS total_orders,
+              (SELECT COUNT(*) FROM orders WHERE order_status = 'pending') AS pending_orders,
+              (SELECT COALESCE(SUM(total_xof), 0) FROM orders WHERE order_status != 'cancelled') AS revenue_xof,
+              (SELECT COUNT(*) FROM contact_messages WHERE status = 'new') AS unread_messages,
+              (SELECT COUNT(*) FROM orders WHERE left(created_at, 10) = left(${NOW}, 10)) AS today_orders,
+              (SELECT COALESCE(SUM(total_xof), 0) FROM orders WHERE left(created_at, 10) = left(${NOW}, 10) AND order_status != 'cancelled') AS today_sales_xof
+          `)
+          .get(),
+        db
+          .prepare("SELECT left(created_at, 10) AS day, COUNT(*) AS cnt FROM orders WHERE order_status != 'cancelled' AND left(created_at, 10) >= ? GROUP BY day")
+          .all(days[0]),
+        db.prepare('SELECT * FROM orders ORDER BY id DESC LIMIT 6').all(),
+        db
+          .prepare(`
+            SELECT p.*, c.name AS category_name, c.name_es AS category_name_es, c.name_en AS category_name_en, c.slug AS category_slug
+            FROM products p
+            LEFT JOIN categories c ON c.id = p.category_id
+            WHERE p.stock <= 10
+            ORDER BY p.stock ASC
+            LIMIT 6
+          `)
+          .all(),
+        db.prepare("SELECT order_status, payment_method, items_json FROM orders WHERE order_status != 'cancelled'").all(),
+        db.prepare('SELECT id, category_id FROM products').all(),
+        db.prepare('SELECT id, name, name_es FROM categories WHERE parent_id IS NULL ORDER BY sort_order ASC, id ASC').all(),
+      ]);
+
+      const stats = {
+        total_products: counts.total_products,
+        active_products: counts.active_products,
+        low_stock_products: counts.low_stock_products,
+        total_categories: counts.total_categories,
+        total_subcategories: counts.total_subcategories,
+        total_orders: counts.total_orders,
+        pending_orders: counts.pending_orders,
+        revenue_xof: counts.revenue_xof,
+        unread_messages: counts.unread_messages,
+      };
+      const today = { orders: counts.today_orders, sales_xof: counts.today_sales_xof };
+      const recentOrders = recentRows.map(formatOrder);
+      const lowStock = lowStockRows.map(formatProduct);
+
+      const ordersByDay = new Map(dailyRows.map((r) => [r.day, r.cnt]));
+      const daily = days.map((date) => ({ date, orders: ordersByDay.get(date) || 0 }));
+
+      const productCategory = new Map(products.map((p) => [p.id, p.category_id]));
       const units = new Map();
       const payments = { wave: 0, orange_money: 0, cod: 0 };
       for (const order of validOrders) {
@@ -831,9 +852,7 @@ async function handler(req, res) {
           if (categoryId) units.set(categoryId, (units.get(categoryId) || 0) + Number(item.qty || 0));
         }
       }
-      const categorySales = (await db
-        .prepare('SELECT id, name, name_es FROM categories WHERE parent_id IS NULL ORDER BY sort_order ASC, id ASC')
-        .all())
+      const categorySales = categories
         .map((c) => ({ name: c.name_es || c.name, units: units.get(c.id) || 0 }))
         .sort((a, b) => b.units - a.units)
         .slice(0, 4);
