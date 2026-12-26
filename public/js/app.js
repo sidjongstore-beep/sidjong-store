@@ -7,6 +7,8 @@
 
   const CART_KEY = 'sidjong_cart_v1';
   const LANG_KEY = 'sidjong_lang_v1';
+  const COUNTRY_KEY = 'sidjong_country_v1';
+  const COUNTRIES = Array.isArray(window.SIDJONG_COUNTRIES) ? window.SIDJONG_COUNTRIES : [];
   const ic = (name, size = 18, stroke = 1.75, cls = '') => window.icon(name, size, stroke, cls);
 
   const state = {
@@ -14,6 +16,8 @@
     settings: {},
     categories: [],
     zones: [],
+    methods: [],
+    country: localStorage.getItem(COUNTRY_KEY) || 'SN',
     allProducts: [],
     cart: loadCart(),
     lastOrder: null,
@@ -50,7 +54,62 @@
 
   const tr = (fr, es, en) => ({ fr, es, en })[state.lang];
 
-  const payOn = (method) => state.settings[`pay_${method}_enabled`] !== '0';
+  // ─── Countries & payment methods (all countries are selectable, with flags) ───
+  const BUILTIN_PAY_KEYS = { wave: 'wave', orange_money: 'om', cod: 'cod' };
+  const regionNames = {};
+
+  function countryLabel(code) {
+    const lang = state.lang;
+    if (!(lang in regionNames)) {
+      try { regionNames[lang] = new Intl.DisplayNames([lang], { type: 'region' }); } catch { regionNames[lang] = null; }
+    }
+    try { return regionNames[lang]?.of(code) || code; } catch { return code; }
+  }
+
+  const countryInfo = (code = state.country) => COUNTRIES.find((c) => c.code === code) || null;
+  const countryKnown = (code) => COUNTRIES.some((c) => c.code === code);
+  const flagImg = (code, cls = 'flag') =>
+    `<img class="${cls}" src="/flags/${String(code || 'sn').toLowerCase()}.svg" alt="" width="20" height="15" loading="lazy" />`;
+
+  function fillTokens(text, vars) {
+    return String(text || '').replace(/\{(\w+)\}/g, (match, key) => (key in vars ? String(vars[key] ?? '') : match));
+  }
+
+  function zonesForCountry(code = state.country) {
+    return state.zones.filter((z) => (z.country_code || 'SN') === code);
+  }
+
+  function methodsForCountry(code = state.country) {
+    return state.methods.filter((m) => m.is_active !== false && (!m.countries?.length || m.countries.includes(code)));
+  }
+
+  function methodLabel(m) {
+    if (state.lang === 'es') return m.name_es || m.name;
+    if (state.lang === 'en') return m.name_en || m.name;
+    return m.name;
+  }
+
+  function methodDetails(m) {
+    if (state.lang === 'es') return m.details_es || m.details_fr || '';
+    if (state.lang === 'en') return m.details_en || m.details_fr || '';
+    return m.details_fr || '';
+  }
+
+  const initialLetters = (text) =>
+    String(text || '')
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w.charAt(0).toUpperCase())
+      .join('');
+
+  function countryWaLink(code) {
+    return waLink(fillTokens(tr(
+      'Bonjour SIDJONG, je souhaite commander depuis {country}. Est-ce possible ?',
+      'Hola SIDJONG, quiero hacer un pedido desde {country}. ¿Es posible?',
+      'Hello SIDJONG, I would like to order from {country}. Is that possible?'
+    ), { country: countryLabel(code) }));
+  }
 
   function loc(obj, field) {
     if (!obj) return '';
@@ -267,14 +326,7 @@
     document.querySelectorAll('.lang-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.lang === state.lang);
     });
-    // Header country names follow the markets switched on in the admin panel
-    const marketBox = document.getElementById('market-names');
-    let markets = [];
-    try { markets = JSON.parse(state.settings?.countries_json || '[]').filter((c) => c.active); } catch { markets = []; }
-    if (marketBox && markets.length) {
-      const regions = new Intl.DisplayNames([state.lang], { type: 'region' });
-      marketBox.textContent = markets.map((c) => { try { return regions.of(c.code); } catch { return c.name; } }).join(' · ');
-    }
+    updateCountryButton();
     document.querySelectorAll('[data-i18n]').forEach((el) => {
       el.textContent = t(el.dataset.i18n);
     });
@@ -297,6 +349,99 @@
     renderCategoryNav();
     renderFooterDynamic();
     renderMobileMenu();
+  }
+
+  function updateCountryButton() {
+    const btn = document.getElementById('country-btn');
+    if (!btn) return;
+    btn.innerHTML = `${flagImg(state.country)}<span>${esc(countryLabel(state.country))}</span>${ic('chevronDown', 13, 2)}`;
+    btn.setAttribute('aria-label', `${t('country_pick')} — ${countryLabel(state.country)}`);
+  }
+
+  let pickerReturnFocus = null;
+
+  function openCountryPicker() {
+    if (document.getElementById('country-modal')) return;
+    pickerReturnFocus = document.activeElement;
+    const collator = new Intl.Collator(state.lang);
+    const options = COUNTRIES
+      .map((c) => ({ code: c.code, name: countryLabel(c.code), dial: c.dial }))
+      .sort((a, b) => collator.compare(a.name, b.name));
+
+    const modal = document.createElement('div');
+    modal.id = 'country-modal';
+    modal.className = 'country-modal';
+    modal.innerHTML = `
+      <div class="country-sheet" role="dialog" aria-modal="true" aria-labelledby="country-modal-title">
+        <div class="country-sheet-head">
+          <div>
+            <h3 id="country-modal-title">${esc(t('country_pick'))}</h3>
+            <small>${esc(t('country_pick_sub'))}</small>
+          </div>
+          <button type="button" class="icon-btn" id="country-close-btn" aria-label="${esc(tr('Fermer', 'Cerrar', 'Close'))}">${ic('close', 18)}</button>
+        </div>
+        <div class="country-search-wrap">
+          <input type="search" id="country-search" placeholder="${esc(t('country_search'))}" aria-label="${esc(t('country_search'))}" autocomplete="off" />
+        </div>
+        <div class="country-list" id="country-list" role="listbox" aria-label="${esc(t('country_pick'))}"></div>
+      </div>`;
+    document.body.appendChild(modal);
+
+    const list = modal.querySelector('#country-list');
+    const search = modal.querySelector('#country-search');
+
+    const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const renderOptions = (query = '') => {
+      const q = fold(query.trim());
+      const shown = options.filter((o) =>
+        !q || fold(o.name).includes(q) || o.code.toLowerCase().includes(q) || `+${o.dial}`.includes(q)
+      );
+      list.innerHTML = shown.length
+        ? shown.map((o) => `
+            <button type="button" class="country-option${o.code === state.country ? ' active' : ''}" role="option" aria-selected="${o.code === state.country}" data-country-code="${o.code}">
+              ${flagImg(o.code)}
+              <span>${esc(o.name)}</span>
+              ${o.code === state.country ? ic('check', 16, 2.2) : ''}
+            </button>`).join('')
+        : `<p class="country-empty">${esc(t('country_none'))}</p>`;
+      list.querySelectorAll('[data-country-code]').forEach((btn) =>
+        btn.addEventListener('click', () => {
+          const code = btn.dataset.countryCode;
+          closeCountryPicker();
+          setCountry(code);
+        })
+      );
+    };
+
+    renderOptions();
+    search.addEventListener('input', () => renderOptions(search.value));
+    search.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        list.querySelector('[data-country-code]')?.click();
+      }
+    });
+    modal.addEventListener('click', (e) => { if (e.target === modal) closeCountryPicker(); });
+    modal.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeCountryPicker(); } });
+    modal.querySelector('#country-close-btn').addEventListener('click', closeCountryPicker);
+    document.body.classList.add('country-open');
+    requestAnimationFrame(() => search.focus());
+  }
+
+  function closeCountryPicker() {
+    document.getElementById('country-modal')?.remove();
+    document.body.classList.remove('country-open');
+    if (pickerReturnFocus && document.contains(pickerReturnFocus)) pickerReturnFocus.focus?.();
+    pickerReturnFocus = null;
+  }
+
+  function setCountry(code) {
+    if (!countryKnown(code)) return;
+    state.country = code;
+    localStorage.setItem(COUNTRY_KEY, code);
+    updateCountryButton();
+    renderMobileMenu();
+    renderRoute();
   }
 
   function renderCategoryNav() {
@@ -339,6 +484,18 @@
   }
 
   function renderFooterDynamic() {
+    const payChips = document.querySelector('.footer-pay-chips');
+    if (payChips) {
+      const darkLogos = { wave: '/assets/pay-wave-dark.png', orange_money: '/assets/pay-om-dark.png', cod: '/assets/pay-cod.png' };
+      payChips.innerHTML = `${methodsForCountry()
+        .map((m) =>
+          darkLogos[m.code]
+            ? `<img class="pay-logo" src="${darkLogos[m.code]}" alt="${esc(methodLabel(m))}" />`
+            : `<span class="footer-chip">${esc(methodLabel(m))}</span>`
+        )
+        .join('')}<span class="footer-chip">FCFA (XOF)</span>`;
+    }
+
     const catList = document.getElementById('footer-categories-list');
     if (catList) {
       const parents = state.categories.filter((c) => !c.parent_id);
@@ -427,6 +584,10 @@
         <strong>SIDJONG</strong>
         <button type="button" class="round-btn" data-menu-close aria-label="${tr('Fermer', 'Cerrar', 'Close')}">${ic('close', 18)}</button>
       </div>
+      <button type="button" class="m-menu-row m-menu-country" data-country-open aria-haspopup="dialog">
+        <span>${flagImg(state.country)}<span>${esc(t('country_label'))}</span></span>
+        <strong>${esc(countryLabel(state.country))} ${ic('chevronDown', 16, 2)}</strong>
+      </button>
       <nav>${categories}</nav>
       <details class="m-menu-news">
         <summary class="m-menu-row"><span>${esc(t('nav_new'))}<em class="m-menu-badge">NEW</em></span>${chevron}</summary>
@@ -440,11 +601,9 @@
       <p class="m-menu-hours">${esc(settingLoc('hours'))}</p>
       <nav class="m-menu-sub">${link('/contact', t('nav_contact'))}</nav>
       ${socialLinks() ? `<div class="m-menu-social">${socialLinks()}</div>` : ''}
-      <h4 class="m-menu-title">${esc(t('payment_section'))}</h4>
+      <h4 class="m-menu-title">${esc(t('payment_section'))} · ${esc(countryLabel(state.country))}</h4>
       <div class="m-menu-pay">
-        <img class="pay-logo" src="/assets/pay-wave-dark.png" alt="Wave" />
-        <img class="pay-logo" src="/assets/pay-om-dark.png" alt="Orange Money" />
-        <img class="pay-logo pay-logo-cod" src="/assets/pay-cod.png" alt="${esc(t('pay_title_cod'))}" />
+        ${methodsForCountry().map((m) => methodBadge(m)).join('')}
       </div>
       <div class="m-menu-foot">
         <div class="m-menu-lang">
@@ -456,6 +615,10 @@
     bindNavLinks(menu);
     menu.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => setMobileMenu(false)));
     menu.querySelector('[data-menu-close]').addEventListener('click', () => setMobileMenu(false));
+    menu.querySelector('[data-country-open]')?.addEventListener('click', () => {
+      setMobileMenu(false);
+      openCountryPicker();
+    });
     menu.querySelectorAll('[data-menu-lang]').forEach((b) =>
       b.addEventListener('click', () => document.querySelector(`.lang-btn[data-lang="${b.dataset.menuLang}"]`)?.click()));
   }
@@ -517,7 +680,24 @@
 
   const PAY_LOGOS = { wave: ['pay-wave.png', 'Wave'], om: ['pay-om.png', 'Orange Money'], cod: ['pay-cod.png', ''] };
   const payLogo = (k) => (PAY_LOGOS[k] ? `<img class="pay-logo pay-logo-${k}" src="/assets/${PAY_LOGOS[k][0]}" alt="${PAY_LOGOS[k][1]}" />` : '');
-  const payStrip = () => `<div class="pay-strip">${['wave', 'om', 'cod'].map(payLogo).join('')}</div>`;
+  const payLogoFor = (code) => payLogo(BUILTIN_PAY_KEYS[code] || '');
+  const methodBadge = (m) => payLogoFor(m.code) || `<span class="pay-mono" aria-hidden="true">${esc(initialLetters(methodLabel(m)) || '•')}</span>`;
+  const payStrip = () => {
+    const methods = methodsForCountry().slice(0, 5);
+    if (!methods.length) return '';
+    return `<div class="pay-strip">${methods.map((m) => payLogoFor(m.code) || `<span class="pay-chip-lite">${esc(methodLabel(m))}</span>`).join('')}</div>`;
+  };
+
+  function homePaymentRow(m) {
+    const builtinKey = BUILTIN_PAY_KEYS[m.code];
+    const details = methodDetails(m);
+    const sub = details
+      ? fillTokens(details, { total: '', ref: '', method: methodLabel(m) })
+      : builtinKey
+      ? t(`pay_desc_${builtinKey}`)
+      : '';
+    return `<div class="row-item"><div><strong>${esc(methodLabel(m))}</strong>${sub ? `<small>${esc(sub)}</small>` : ''}</div>${payLogoFor(m.code)}</div>`;
+  }
 
   // Progress line and round arrows under a product row, in place of the scrollbar
   function addRowControls(row) {
@@ -605,10 +785,13 @@
         <img src="${img}" alt="" loading="lazy" />
       </section>`;
 
-    const freeFrom = state.zones.map((z) => z.free_above_xof).filter(Boolean);
+    const homeZones = zonesForCountry();
+    const homeMethods = methodsForCountry();
+    const freeFrom = homeZones.map((z) => z.free_above_xof).filter(Boolean);
+    const homePayLine = homeMethods.map(methodLabel).join(' · ');
 
     const deliveryBanner = banner(t('kicker_delivery'), t('title_delivery'),
-      freeFrom.length ? `${t('free_from')} ${formatFCFA(Math.min(...freeFrom))} · ${t('pay_cod')}` : t('trust_1_s'),
+      freeFrom.length ? `${t('free_from')} ${formatFCFA(Math.min(...freeFrom))}${homePayLine ? ` · ${homePayLine}` : ''}` : (homePayLine || t('trust_1_s')),
       '/shop', t('view_shop'), '/images/delivery-rider.png', 'delivery');
 
     // Phone home screen (shown under 720px, the desktop one is hidden there)
@@ -711,19 +894,26 @@
         <section class="block info-columns">
           <div>
             <h2>${esc(t('delivery_section'))}</h2>
+            <button type="button" class="country-inline" data-country-open aria-haspopup="dialog" aria-label="${esc(t('country_pick'))}">
+              ${flagImg(state.country)}<span>${esc(countryLabel(state.country))}</span>${ic('chevronDown', 13, 2)}
+            </button>
             <div class="row-list">
-              ${state.zones.map((z) => `
+              ${homeZones.length
+                ? homeZones.map((z) => `
                 <div class="row-item">
                   <div><strong>${esc(loc(z, 'name'))}</strong><small>${esc(z.areas)}</small>
                   <small>${esc(loc(z, 'estimated_time'))}${z.free_above_xof ? ` · ${esc(t('free_from'))} ${esc(formatFCFA(z.free_above_xof))}` : ''}</small></div>
                   <span class="row-price">${esc(formatFCFA(z.fee_xof))}</span>
-                </div>`).join('')}
+                </div>`).join('')
+                : `<div class="row-item"><div><strong>${esc(t('no_zones_title'))}</strong><small>${esc(fillTokens(t('no_zones_sub'), { country: countryLabel(state.country) }))}</small></div></div>`}
             </div>
           </div>
           <div>
             <h2>${esc(t('payment_section'))}</h2>
             <div class="row-list">
-              ${['wave', 'om', 'cod'].filter((k) => payOn(k === 'om' ? 'orange_money' : k)).map((k) => `<div class="row-item"><div><strong>${esc(t('pay_title_' + k))}</strong><small>${esc(t('pay_desc_' + k))}</small></div>${payLogo(k)}</div>`).join('')}
+              ${homeMethods.length
+                ? homeMethods.map(homePaymentRow).join('')
+                : `<div class="row-item"><div><strong>${esc(t('no_methods_country'))}</strong><small>${esc(t('no_methods_sub'))}</small></div></div>`}
             </div>
           </div>
         </section>
@@ -732,6 +922,7 @@
 
     bindProductCards(root, prodMap);
     root.querySelectorAll('.product-row').forEach(addRowControls);
+    root.querySelectorAll('[data-country-open]').forEach((b) => b.addEventListener('click', openCountryPicker));
 
     let current = 0;
     const show = (n) => {
@@ -993,7 +1184,7 @@
 
             <div class="detail-assurance">
               <div>${ic('truck', 16, 1.8)}<span><strong>${esc(t('trust_1_t'))}</strong> — ${esc(t('trust_1_s'))}</span></div>
-              <div>${ic('smartphone', 16, 1.8)}<span>Wave, Orange Money &amp; ${esc(t('pay_cod'))} · FCFA (XOF)</span></div>
+              <div>${ic('smartphone', 16, 1.8)}<span>${esc(methodsForCountry().map(methodLabel).join(' · ') || t('payment_section'))} · FCFA (XOF)</span></div>
               ${payStrip()}
               <div>${ic('shield', 16, 1.8)}<span>${esc(t('trust_4_t'))} — ${esc(t('trust_4_s'))}</span></div>
             </div>
@@ -1110,24 +1301,33 @@
     const root = document.getElementById('app-root');
 
     if (state.lastOrder && !state.cart.length) {
-      const { order, payment_info } = state.lastOrder;
+      const { order } = state.lastOrder;
+      const info = state.lastOrder.payment_info || {};
+      const pay = order.payment_method;
+      const builtinKey = BUILTIN_PAY_KEYS[pay] || '';
+      const total = formatFCFA(order.total_xof);
+      const methodName = info.name || order.payment_method_name || (builtinKey ? t(`pay_title_${builtinKey}`) : pay);
+      const details = String(info.details || '').trim();
+      const account = pay === 'wave' ? info.wave_number : pay === 'orange_money' ? info.orange_money_number : '';
       const waSummary =
         `Bonjour SIDJONG, je confirme ma commande ${order.order_number}\n` +
         `Client : ${order.customer_name} (${order.customer_phone})\n` +
         `Zone : ${order.zone_name} - ${order.address}\n` +
-        `Paiement : ${order.payment_method.toUpperCase()}\n` +
-        `Total : ${formatFCFA(order.total_xof)}`;
+        `Paiement : ${methodName}\n` +
+        `Total : ${total}`;
 
-      const pay = order.payment_method;
-      const total = formatFCFA(order.total_xof);
-      const account = pay === 'wave' ? payment_info.wave_number : pay === 'orange_money' ? payment_info.orange_money_number : '';
-      const hint = t('ok_pay_' + (pay === 'wave' || pay === 'orange_money' ? pay : 'cod'))
-        .replace('{total}', total)
-        .replace('{number}', account)
-        .replace('{name}', payment_info.wave_name)
-        .replace('{code}', payment_info.orange_money_code)
-        .replace('{ref}', order.order_number)
-        .replace('{zone}', order.zone_name);
+      const hint = details
+        ? fillTokens(details, { total, ref: order.order_number, method: methodName })
+        : builtinKey
+        ? fillTokens(t(`ok_pay_${builtinKey}`), {
+            total,
+            number: account || '',
+            name: info.wave_name || 'SIDJONG',
+            code: info.orange_money_code || '#144*391#',
+            ref: order.order_number,
+            zone: order.zone_name,
+          })
+        : fillTokens(t('ok_pay_custom_plain'), { method: methodName, total, ref: order.order_number, zone: order.zone_name });
       const row = (icon, label, value, copy) => `
         <div class="ok-field">
           <span class="ok-chip${icon.startsWith('<img') ? ' logo' : ''}">${icon}</span>
@@ -1146,8 +1346,10 @@
             <h1>${esc(t('order_ok_title'))}</h1>
             ${row(ic('receipt', 22), t('order_num_label'), order.order_number, true)}
             ${account
-              ? row(payLogo(pay === 'wave' ? 'wave' : 'om'), pay === 'wave' ? 'Wave' : 'Orange Money', account, true)
-              : row(payLogo('cod'), t('pay_title_cod'), total, false)}
+              ? row(payLogoFor(pay), methodName, account, true)
+              : payLogoFor(pay)
+              ? row(payLogoFor(pay), methodName, total, false)
+              : row(ic('creditCard', 22), t('payment_section'), methodName, false)}
             <p class="ok-note">${esc(hint)}</p>
             <div class="ok-items">
               ${(order.items || []).map((i) => `<div class="summary-row"><span>${i.qty}× ${esc(i.name)}</span><strong>${esc(formatFCFA(i.price_xof * i.qty))}</strong></div>`).join('')}
@@ -1175,7 +1377,12 @@
       return;
     }
 
-    const defaultZone = state.zones[0] || { id: 0, fee_xof: 0, free_above_xof: null };
+    const country = state.country;
+    const countryMeta = countryInfo(country);
+    const zones = zonesForCountry(country);
+    const methods = methodsForCountry(country);
+    const canOrder = zones.length > 0 && methods.length > 0;
+    const defaultZone = zones[0] || { id: 0, fee_xof: 0, free_above_xof: null };
     root.innerHTML = `
       <div class="checkout-page">
         <div class="container">
@@ -1185,33 +1392,48 @@
               <section class="co-section">
                 <h2>${esc(t('info_section'))}</h2>
                 <div class="form-grid">
+                  <div class="field full">
+                    <label>${esc(t('country_label'))}</label>
+                    <button type="button" class="country-field" data-country-open aria-haspopup="dialog">
+                      ${flagImg(country)}
+                      <span class="country-field-name">${esc(countryLabel(country))}</span>
+                      <span class="country-field-change">${esc(t('country_change'))}</span>
+                    </button>
+                  </div>
                   <div class="field"><label for="co-name">${esc(t('field_name'))}</label><input id="co-name" required autocomplete="name" /></div>
-                  <div class="field"><label for="co-phone">${esc(t('field_phone'))}</label><input id="co-phone" type="tel" required autocomplete="tel" placeholder="+221" /></div>
+                  <div class="field"><label for="co-phone">${esc(t('field_phone'))}</label><input id="co-phone" type="tel" required autocomplete="tel" placeholder="+${esc(countryMeta?.dial || '221')}" /></div>
                   <div class="field full"><label for="co-address">${esc(t('field_address'))}</label><input id="co-address" required autocomplete="street-address" /></div>
-                  <div class="field"><label for="co-city">${esc(t('field_city'))}</label><input id="co-city" value="Dakar" /></div>
+                  <div class="field"><label for="co-city">${esc(t('field_city'))}</label><input id="co-city" value="${country === 'SN' ? 'Dakar' : ''}" placeholder="${esc(countryMeta?.capital || '')}" /></div>
                   <div class="field"><label for="co-email">${esc(t('field_email'))}</label><input id="co-email" type="email" autocomplete="email" /></div>
                   <div class="field full"><label for="co-notes">${esc(t('field_notes'))}</label><textarea id="co-notes" rows="1"></textarea></div>
                 </div>
               </section>
               <section class="co-section">
                 <h2>${esc(t('delivery_section'))}</h2>
-                <div class="row-list">
-                  ${state.zones.map((z, n) => `
+                ${zones.length
+                  ? `<div class="row-list">
+                  ${zones.map((z, n) => `
                     <label class="radio-row">
                       <input type="radio" name="zone" value="${z.id}" ${n === 0 ? 'checked' : ''} />
                       <span class="grow"><strong>${esc(loc(z, 'name'))}</strong><small>${esc(loc(z, 'estimated_time'))}</small></span>
                       <span class="row-price">${esc(formatFCFA(z.fee_xof))}</span>
                     </label>`).join('')}
-                </div>
+                </div>`
+                  : `<div class="co-empty">
+                  <strong>${esc(t('no_zones_title'))}</strong>
+                  <p>${esc(fillTokens(t('no_zones_sub'), { country: countryLabel(country) }))}</p>
+                  <a class="btn btn-outline btn-sm" href="${esc(countryWaLink(country))}" target="_blank" rel="noopener">${esc(t('contact_whatsapp'))}</a>
+                </div>`}
               </section>
               <section class="co-section">
                 <h2>${esc(t('payment_section'))}</h2>
-                <div class="row-list">
-                  ${[['wave', 'wave', 'Wave'], ['orange_money', 'om', 'Orange Money'], ['cod', 'cod', 'FCFA']].filter(([value]) => payOn(value)).map(([value, k, tag], n) => `
+                ${methods.length
+                  ? `<div class="row-list">
+                  ${methods.map((m, n) => `
                     <label class="radio-row">
-                      <input type="radio" name="payment_method" value="${value}" ${n === 0 ? 'checked' : ''} />
-                      <span class="grow"><strong>${esc(t('pay_title_' + k))}</strong></span>
-                      ${payLogo(k) || `<span class="pay-tag">${tag}</span>`}
+                      <input type="radio" name="payment_method" value="${esc(m.code)}" ${n === 0 ? 'checked' : ''} />
+                      <span class="grow"><strong>${esc(methodLabel(m))}</strong></span>
+                      ${methodBadge(m)}
                     </label>`).join('')}
                 </div>
                 <div class="pay-extra" id="pay-instruction-box"></div>
@@ -1219,10 +1441,15 @@
                   <label for="co-pay-ref">${esc(t('pay_ref_label'))}</label>
                   <input id="co-pay-ref" />
                   <small class="muted">${esc(t('pay_ref_hint'))}</small>
-                </div>
+                </div>`
+                  : `<div class="co-empty">
+                  <strong>${esc(t('no_methods_country'))}</strong>
+                  <p>${esc(t('no_methods_sub'))}</p>
+                  <a class="btn btn-outline btn-sm" href="${esc(countryWaLink(country))}" target="_blank" rel="noopener">${esc(t('contact_whatsapp'))}</a>
+                </div>`}
               </section>
               <div id="checkout-error" class="form-error hide" role="alert"></div>
-              <button type="submit" class="btn btn-primary btn-square btn-lg btn-block" id="co-submit-btn">${esc(t('confirm_order_btn'))}</button>
+              <button type="submit" class="btn btn-primary btn-square btn-lg btn-block" id="co-submit-btn" ${canOrder ? '' : 'disabled'}>${esc(t('confirm_order_btn'))}</button>
             </div>
             <aside class="co-bag">
               <h2>${esc(t('bag'))} (${cartCount()})</h2>
@@ -1241,16 +1468,23 @@
       </div>
     `;
     bindNavLinks(root);
+    root.querySelectorAll('[data-country-open]').forEach((b) => b.addEventListener('click', openCountryPicker));
 
-    const zoneValue = () => root.querySelector('input[name="zone"]:checked')?.value || '';
+    const zoneValue = () => zones.find((z) => String(z.id) === (root.querySelector('input[name="zone"]:checked')?.value || ''))?.id ?? '';
+    const methodValue = () => root.querySelector('input[name="payment_method"]:checked')?.value || '';
     const payBox = document.getElementById('pay-instruction-box');
     const payRefField = document.getElementById('pay-ref-field');
 
-    function updateCheckoutTotals() {
+    function currentTotals() {
       const sub = cartSubtotal();
-      const zone = state.zones.find((z) => String(z.id) === zoneValue()) || defaultZone;
-      const isFree = zone.free_above_xof && sub >= zone.free_above_xof;
+      const zone = zones.find((z) => String(z.id) === String(zoneValue())) || defaultZone;
+      const isFree = Boolean(zone.free_above_xof && sub >= zone.free_above_xof);
       const fee = isFree ? 0 : Number(zone.fee_xof || 0);
+      return { sub, zone, isFree, fee, total: sub + fee };
+    }
+
+    function updateCheckoutTotals() {
+      const { sub, zone, isFree, fee, total } = currentTotals();
       const fsBox = document.getElementById('co-free-ship-box');
       if (zone.free_above_xof) {
         const pct = Math.min(100, Math.round((sub / zone.free_above_xof) * 100));
@@ -1261,26 +1495,42 @@
       document.getElementById('co-totals-box').innerHTML = `
         <div class="summary-row"><span>${esc(t('subtotal'))}</span><strong>${esc(formatFCFA(sub))}</strong></div>
         <div class="summary-row"><span>${esc(t('delivery_fee'))}</span><strong style="color:${isFree ? 'var(--green)' : 'var(--ink)'};">${isFree ? esc(t('free')) : esc(formatFCFA(fee))}</strong></div>
-        <div class="summary-row summary-total"><span>${esc(t('total'))}</span><span>${esc(formatFCFA(sub + fee))}</span></div>
+        <div class="summary-row summary-total"><span>${esc(t('total'))}</span><span>${esc(formatFCFA(total))}</span></div>
       `;
     }
 
-    function updatePayInstructions(method) {
-      if (method === 'wave') {
-        payBox.innerHTML = `<strong>Wave :</strong> ${esc(state.settings.wave_number)} (${esc(state.settings.wave_name || 'SIDJONG')}).`;
-        payRefField.classList.remove('hide');
-      } else if (method === 'orange_money') {
-        payBox.innerHTML = `<strong>Orange Money :</strong> ${esc(state.settings.orange_money_number)} · ${esc(state.settings.orange_money_code || '#144#')}.`;
-        payRefField.classList.remove('hide');
-      } else {
-        payBox.innerHTML = `<strong>${esc(t('pay_title_cod'))} :</strong> ${esc(t('pay_desc_cod'))}`;
-        payRefField.classList.add('hide');
+    function updatePayInstructions(code) {
+      if (!payBox) return;
+      const m = methods.find((x) => x.code === code);
+      if (!m) {
+        payBox.innerHTML = '';
+        payRefField?.classList.add('hide');
+        return;
       }
+      const details = methodDetails(m);
+      const total = formatFCFA(currentTotals().total);
+      if (details) {
+        payBox.innerHTML = `<strong>${esc(methodLabel(m))} :</strong> ${esc(fillTokens(details, { total, ref: t('order_ref_placeholder'), method: methodLabel(m) }))}`;
+      } else if (m.code === 'wave') {
+        payBox.innerHTML = `<strong>${esc(methodLabel(m))} :</strong> ${esc(state.settings.wave_number)} (${esc(state.settings.wave_name || 'SIDJONG')}).`;
+      } else if (m.code === 'orange_money') {
+        payBox.innerHTML = `<strong>${esc(methodLabel(m))} :</strong> ${esc(state.settings.orange_money_number)} · ${esc(state.settings.orange_money_code || '#144#')}.`;
+      } else if (m.code === 'cod') {
+        payBox.innerHTML = `<strong>${esc(methodLabel(m))} :</strong> ${esc(t('pay_desc_cod'))}`;
+      } else {
+        payBox.innerHTML = esc(fillTokens(t('pay_custom_plain'), { method: methodLabel(m), total }));
+      }
+      payRefField?.classList.toggle('hide', !(m.requires_ref || m.code === 'wave' || m.code === 'orange_money'));
     }
 
     updateCheckoutTotals();
-    updatePayInstructions(root.querySelector('input[name="payment_method"]:checked')?.value || 'cod');
-    root.querySelectorAll('input[name="zone"]').forEach((r) => r.addEventListener('change', updateCheckoutTotals));
+    updatePayInstructions(methodValue());
+    root.querySelectorAll('input[name="zone"]').forEach((r) =>
+      r.addEventListener('change', () => {
+        updateCheckoutTotals();
+        updatePayInstructions(methodValue());
+      })
+    );
     root.querySelectorAll('input[name="payment_method"]').forEach((r) => r.addEventListener('change', () => updatePayInstructions(r.value)));
 
     document.getElementById('checkout-form').addEventListener('submit', async (e) => {
@@ -1290,6 +1540,7 @@
       errBox.classList.add('hide');
       submitBtn.disabled = true;
       try {
+        if (!canOrder) throw new Error(t('checkout_unavailable'));
         const res = await fetch('/api/orders', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1299,9 +1550,9 @@
             customer_email: document.getElementById('co-email').value.trim(),
             zone_id: Number(zoneValue()),
             address: document.getElementById('co-address').value.trim(),
-            city: document.getElementById('co-city').value.trim() || 'Dakar',
+            city: document.getElementById('co-city').value.trim(),
             notes: document.getElementById('co-notes').value.trim(),
-            payment_method: root.querySelector('input[name="payment_method"]:checked')?.value || 'cod',
+            payment_method: methodValue(),
             payment_ref: document.getElementById('co-pay-ref').value.trim(),
             lang: state.lang,
             items: state.cart.map((i) => ({ product_id: i.product_id, qty: i.qty })),
@@ -1462,9 +1713,21 @@
     state.categories = data.categories || [];
     state.collections = data.collections || [];
     state.zones = data.delivery_zones || [];
+    state.methods = data.payment_methods || [];
+    if (!countryKnown(state.country)) {
+      let active = [];
+      try {
+        active = JSON.parse(state.settings.countries_json || '[]').filter((c) => c && c.active && countryKnown(c.code));
+      } catch {
+        active = [];
+      }
+      const zoneCountry = state.zones.find((z) => countryKnown(z.country_code))?.country_code;
+      state.country = active[0]?.code || zoneCountry || 'SN';
+    }
 
     applyShellTranslations();
     bindNavLinks(document);
+    document.getElementById('country-btn')?.addEventListener('click', openCountryPicker);
 
     ['desktop', 'mobile'].forEach((prefix) => {
       document.getElementById(`${prefix}-search-form`)?.addEventListener('submit', (e) => {

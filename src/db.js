@@ -87,6 +87,23 @@ const SCHEMA = `
       is_active INTEGER NOT NULL DEFAULT 1
     );
 
+    CREATE TABLE IF NOT EXISTS payment_methods (
+      id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      code TEXT UNIQUE NOT NULL,
+      name TEXT NOT NULL,
+      name_es TEXT DEFAULT '',
+      name_en TEXT DEFAULT '',
+      details_fr TEXT DEFAULT '',
+      details_es TEXT DEFAULT '',
+      details_en TEXT DEFAULT '',
+      countries_json TEXT NOT NULL DEFAULT '[]',
+      requires_ref INTEGER NOT NULL DEFAULT 0,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (${NOW}),
+      updated_at TEXT NOT NULL DEFAULT (${NOW})
+    );
+
     CREATE TABLE IF NOT EXISTS orders (
       id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
       order_number TEXT UNIQUE NOT NULL,
@@ -96,10 +113,12 @@ const SCHEMA = `
       lang TEXT NOT NULL DEFAULT 'fr',
       zone_id INTEGER DEFAULT NULL,
       zone_name TEXT DEFAULT '',
+      country_code TEXT NOT NULL DEFAULT 'SN',
       address TEXT NOT NULL,
       city TEXT DEFAULT 'Dakar',
       notes TEXT DEFAULT '',
       payment_method TEXT NOT NULL,
+      payment_method_name TEXT DEFAULT '',
       payment_status TEXT NOT NULL DEFAULT 'pending',
       payment_ref TEXT DEFAULT '',
       order_status TEXT NOT NULL DEFAULT 'pending',
@@ -139,7 +158,7 @@ const SCHEMA = `
 
 // Supabase publishes the "public" schema through its own web API. Row level security
 // with no policies closes that door; this server connects as owner and is not affected.
-const LOCK_DOWN = ['users', 'sessions', 'categories', 'products', 'delivery_zones', 'orders', 'contact_messages', 'settings', 'login_attempts', 'sidjong_meta']
+const LOCK_DOWN = ['users', 'sessions', 'categories', 'products', 'delivery_zones', 'payment_methods', 'orders', 'contact_messages', 'settings', 'login_attempts', 'sidjong_meta']
   .map((t) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY;`)
   .join('\n');
 
@@ -318,6 +337,78 @@ async function addMarkets() {
   });
 }
 
+// Phase 5: payment methods per country, editable from the admin panel, and the
+// destination country saved with each order. Runs once; afterwards the owner
+// manages the list in the admin panel.
+async function addPaymentMethods() {
+  const flag = "SELECT 1 AS ok FROM settings WHERE key = 'payment_methods_v1'";
+  if (await db.prepare(flag).get()) return;
+  await db.tx(async (t) => {
+    await t.exec('SELECT pg_advisory_xact_lock(727001)');
+    if (await t.prepare(flag).get()) return;
+    await t.exec(`
+      CREATE TABLE IF NOT EXISTS payment_methods (
+        id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        code TEXT UNIQUE NOT NULL,
+        name TEXT NOT NULL,
+        name_es TEXT DEFAULT '',
+        name_en TEXT DEFAULT '',
+        details_fr TEXT DEFAULT '',
+        details_es TEXT DEFAULT '',
+        details_en TEXT DEFAULT '',
+        countries_json TEXT NOT NULL DEFAULT '[]',
+        requires_ref INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT (${NOW}),
+        updated_at TEXT NOT NULL DEFAULT (${NOW})
+      );
+      ALTER TABLE payment_methods ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE orders ADD COLUMN IF NOT EXISTS country_code TEXT NOT NULL DEFAULT 'SN';
+      ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_method_name TEXT DEFAULT '';
+    `);
+    const existing = (await t.prepare('SELECT COUNT(*) AS cnt FROM payment_methods').get()).cnt;
+    if (!existing) {
+      // The countries the owner had switched on so far, or Senegal
+      const saved = await t.prepare("SELECT value FROM settings WHERE key = 'countries_json'").get();
+      let codes = [];
+      try {
+        codes = JSON.parse(saved?.value || '[]')
+          .filter((c) => c && c.active && /^[A-Z]{2}$/.test(c.code || ''))
+          .map((c) => c.code);
+      } catch {
+        codes = [];
+      }
+      if (!codes.length) codes = ['SN'];
+      const enabled = async (code) => {
+        const row = await t.prepare('SELECT value FROM settings WHERE key = ?').get(`pay_${code}_enabled`);
+        return (row?.value ?? '1') !== '0';
+      };
+      const seed = [
+        ['wave', 'Wave', 'Wave', 'Wave', 1, 1],
+        ['orange_money', 'Orange Money', 'Orange Money', 'Orange Money', 1, 2],
+        ['cod', 'Paiement à la livraison', 'Pago contra entrega', 'Cash on delivery', 0, 3],
+      ];
+      for (const [code, fr, es, en, requiresRef, order] of seed) {
+        await t
+          .prepare(`
+            INSERT INTO payment_methods (code, name, name_es, name_en, countries_json, requires_ref, sort_order, is_active)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          `)
+          .run(code, fr, es, en, JSON.stringify(codes), requiresRef, order, (await enabled(code)) ? 1 : 0);
+      }
+      // Old orders keep a readable label even if the method is later deleted
+      await t.prepare(`
+        UPDATE orders SET payment_method_name = CASE payment_method
+          WHEN 'wave' THEN 'Wave' WHEN 'orange_money' THEN 'Orange Money' WHEN 'cod' THEN 'Paiement à la livraison'
+          ELSE payment_method END
+        WHERE COALESCE(payment_method_name, '') = ''
+      `).run();
+    }
+    await t.prepare("INSERT INTO settings (key, value) VALUES ('payment_methods_v1', '1') ON CONFLICT (key) DO NOTHING").run();
+  });
+}
+
 // Product features in Spanish and English (French stays in specs_json)
 async function addSpecLanguages() {
   const done = await db.prepare("SELECT 1 AS ok FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'products' AND column_name = 'specs_en_json'").get();
@@ -360,6 +451,7 @@ function initDatabase() {
     await addMarkets();
     await addSpecLanguages();
     await addOrderLanguage();
+    await addPaymentMethods();
     await applyNewCategories();
     await replacePlaceholderSettings();
   })().catch((err) => {

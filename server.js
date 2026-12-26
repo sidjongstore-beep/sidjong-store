@@ -7,6 +7,7 @@ const crypto = require('node:crypto');
 const { URL } = require('node:url');
 
 const { db, initDatabase, slugify, NOW } = require('./src/db');
+const { COUNTRY_CODES, capitalOf } = require('./src/countries');
 const {
   SESSION_TTL_MS,
   hashPassword,
@@ -47,7 +48,6 @@ const MIME_TYPES = {
 
 const VALID_ORDER_STATUSES = new Set(['pending', 'confirmed', 'preparing', 'shipped', 'delivered', 'cancelled']);
 const VALID_PAYMENT_STATUSES = new Set(['pending', 'paid', 'failed', 'refunded']);
-const VALID_PAYMENT_METHODS = new Set(['wave', 'orange_money', 'cod']);
 
 function sendJson(res, status, data, extraHeaders = {}) {
   const payload = JSON.stringify(data);
@@ -275,10 +275,12 @@ function formatOrder(row) {
     lang: row.lang || 'fr',
     zone_id: row.zone_id,
     zone_name: row.zone_name || '',
+    country_code: row.country_code || 'SN',
     address: row.address,
     city: row.city || 'Dakar',
     notes: row.notes || '',
     payment_method: row.payment_method,
+    payment_method_name: row.payment_method_name || '',
     payment_status: row.payment_status,
     payment_ref: row.payment_ref || '',
     order_status: row.order_status,
@@ -320,15 +322,69 @@ async function saveFeatured(id, body) {
   await db.prepare('UPDATE categories SET is_featured = ? WHERE id = ?').run(body.is_featured ? 1 : 0, id);
 }
 
-// Countries the owner has switched on (Senegal if nothing is configured)
-function activeCountries(settings) {
-  const list = safeJsonParse(settings.countries_json, []);
-  return new Set(list.length ? list.filter((c) => c.active).map((c) => c.code) : ['SN']);
+function formatPaymentMethod(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    code: row.code,
+    name: row.name,
+    name_es: row.name_es || row.name,
+    name_en: row.name_en || '',
+    details_fr: row.details_fr || '',
+    details_es: row.details_es || '',
+    details_en: row.details_en || '',
+    countries: safeJsonParse(row.countries_json, []),
+    requires_ref: Boolean(row.requires_ref),
+    sort_order: row.sort_order,
+    is_active: Boolean(row.is_active),
+  };
+}
+
+// Empty name_en / details_en fall back to French, like the rest of the store
+function localizedMethodText(method, lang, field) {
+  if (lang === 'es') return method[`${field}_es`] || method[`${field}_fr`] || '';
+  if (lang === 'en') return method[`${field}_en`] || method[`${field}_fr`] || '';
+  return method[`${field}_fr`] || '';
+}
+
+function methodAppliesToCountry(method, countryCode) {
+  return !method.countries.length || method.countries.includes(countryCode);
+}
+
+async function getPaymentMethods(onlyActive = false) {
+  const rows = await db
+    .prepare(`SELECT * FROM payment_methods ${onlyActive ? 'WHERE is_active = 1' : ''} ORDER BY sort_order ASC, id ASC`)
+    .all();
+  return rows.map(formatPaymentMethod);
+}
+
+function cleanPaymentMethod(body, existing) {
+  const pick = (value, max) => String(value ?? '').trim().slice(0, max);
+  const name = pick(body.name, 80);
+  if (!name) throw new Error('El nombre del método de pago es obligatorio');
+  const countries = [
+    ...new Set((Array.isArray(body.countries) ? body.countries : []).map((c) => String(c || '').trim().toUpperCase()).filter(Boolean)),
+  ];
+  if (countries.some((c) => !COUNTRY_CODES.has(c))) throw new Error('País no válido en la lista');
+  const active = body.is_active === undefined ? (existing ? existing.is_active : true) : Boolean(body.is_active);
+  return {
+    name,
+    name_es: pick(body.name_es, 80),
+    name_en: pick(body.name_en, 80),
+    details_fr: pick(body.details_fr, 1000),
+    details_es: pick(body.details_es, 1000),
+    details_en: pick(body.details_en, 1000),
+    countries: countries.sort(),
+    requires_ref: body.requires_ref ? 1 : 0,
+    sort_order: Math.round(Number(body.sort_order) || 0),
+    is_active: active ? 1 : 0,
+  };
 }
 
 async function saveCountry(id, body) {
   const code = String(body.country_code || '').trim().toUpperCase();
-  if (/^[A-Z]{2}$/.test(code)) await db.prepare('UPDATE delivery_zones SET country_code = ? WHERE id = ?').run(code, id);
+  const safe = COUNTRY_CODES.has(code) ? code : 'SN';
+  await db.prepare('UPDATE delivery_zones SET country_code = ? WHERE id = ?').run(safe, id);
 }
 
 async function saveSpecs(id, body) {
@@ -347,14 +403,14 @@ async function getSettingsMap() {
   return map;
 }
 
-async function makeUniqueSlug(table, baseText, excludeId = null) {
+async function makeUniqueSlug(table, baseText, excludeId = null, column = 'slug') {
   const base = slugify(baseText);
   let candidate = base;
   let counter = 2;
   while (true) {
     const existing = excludeId
-      ? await db.prepare(`SELECT id FROM ${table} WHERE slug = ? AND id != ?`).get(candidate, excludeId)
-      : await db.prepare(`SELECT id FROM ${table} WHERE slug = ?`).get(candidate);
+      ? await db.prepare(`SELECT id FROM ${table} WHERE ${column} = ? AND id != ?`).get(candidate, excludeId)
+      : await db.prepare(`SELECT id FROM ${table} WHERE ${column} = ?`).get(candidate);
     if (!existing) return candidate;
     candidate = `${base}-${counter++}`;
   }
@@ -429,8 +485,13 @@ async function handler(req, res) {
         .all())
         .map((z) => ({ ...z, is_active: Boolean(z.is_active) }));
 
-      const open = activeCountries(settings);
-      return sendJson(res, 200, { settings, categories, delivery_zones: zones.filter((z) => open.has(z.country_code)), collections: await getCollections(true) });
+      return sendJson(res, 200, {
+        settings,
+        categories,
+        delivery_zones: zones,
+        payment_methods: await getPaymentMethods(true),
+        collections: await getCollections(true),
+      });
     }
 
     if (pathname === '/api/categories' && method === 'GET') {
@@ -557,9 +618,9 @@ async function handler(req, res) {
       const customerPhone = String(body.customer_phone || '').trim();
       const customerEmail = String(body.customer_email || '').trim();
       const address = String(body.address || '').trim();
-      const city = String(body.city || 'Dakar').trim();
+      const cityInput = String(body.city || '').trim();
       const notes = String(body.notes || '').trim();
-      const paymentMethod = String(body.payment_method || 'cod').trim();
+      const paymentMethod = String(body.payment_method || '').trim();
       const paymentRef = String(body.payment_ref || '').trim();
       const zoneId = Number(body.zone_id || 0);
       const lang = ['fr', 'es', 'en'].includes(body.lang) ? body.lang : 'fr';
@@ -568,14 +629,14 @@ async function handler(req, res) {
       if (!customerName || customerName.length < 2) return sendError(res, 400, 'Customer name is required');
       if (!customerPhone || customerPhone.length < 6) return sendError(res, 400, 'Valid phone number is required');
       if (!address || address.length < 3) return sendError(res, 400, 'Delivery address is required');
-      if (!VALID_PAYMENT_METHODS.has(paymentMethod)) return sendError(res, 400, 'Invalid payment method');
+      if (!paymentMethod) return sendError(res, 400, 'Please choose a payment method');
       if (!rawItems.length) return sendError(res, 400, 'Cart is empty');
       if (rawItems.length > 30) return sendError(res, 400, 'Too many items in one order');
       const phoneDigits = customerPhone.replace(/\D/g, '');
       if (phoneDigits.length < 7 || phoneDigits.length > 15) return sendError(res, 400, 'Valid phone number is required');
       if (
         customerName.length > 100 || customerPhone.length > 30 || customerEmail.length > 200 ||
-        address.length > 300 || city.length > 100 || notes.length > 1000 || paymentRef.length > 100
+        address.length > 300 || cityInput.length > 100 || notes.length > 1000 || paymentRef.length > 100
       ) {
         return sendError(res, 400, 'One of the fields is too long');
       }
@@ -607,9 +668,13 @@ async function handler(req, res) {
       }
 
       const zone = await db.prepare('SELECT * FROM delivery_zones WHERE id = ? AND is_active = 1').get(zoneId || 0);
-      const market = await getSettingsMap();
-      if (!zone || !activeCountries(market).has(zone.country_code)) return sendError(res, 400, 'Please select a valid delivery zone');
-      if (market[`pay_${paymentMethod}_enabled`] === '0') return sendError(res, 400, 'This payment method is not available');
+      if (!zone) return sendError(res, 400, 'Please select a valid delivery zone');
+      const paymentRow = await db.prepare('SELECT * FROM payment_methods WHERE code = ? AND is_active = 1').get(paymentMethod);
+      const paymentMethodRow = formatPaymentMethod(paymentRow);
+      if (!paymentMethodRow || !methodAppliesToCountry(paymentMethodRow, zone.country_code)) {
+        return sendError(res, 400, 'This payment method is not available for the selected delivery country');
+      }
+      const city = cityInput || capitalOf(zone.country_code) || 'Dakar';
 
       // Recalculate totals strictly server-side inside transaction
       let orderResult;
@@ -649,10 +714,10 @@ async function handler(req, res) {
           .prepare(`
             INSERT INTO orders (
               order_number, customer_name, customer_phone, customer_email, lang,
-              zone_id, zone_name, address, city, notes,
-              payment_method, payment_status, payment_ref, order_status,
+              zone_id, zone_name, country_code, address, city, notes,
+              payment_method, payment_method_name, payment_status, payment_ref, order_status,
               subtotal_xof, delivery_fee_xof, total_xof, items_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, 'pending', ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, 'pending', ?, ?, ?, ?)
             RETURNING id
           `)
           .run(
@@ -663,10 +728,12 @@ async function handler(req, res) {
             lang,
             zone.id,
             zone.name,
+            zone.country_code,
             address,
             city,
             notes,
             paymentMethod,
+            paymentMethodRow.name,
             paymentRef,
             subtotal,
             deliveryFee,
@@ -681,13 +748,22 @@ async function handler(req, res) {
       }
 
       const settings = await getSettingsMap();
+      const notifyOrder = {
+        ...orderResult,
+        payment_method_name: localizedMethodText(paymentMethodRow, lang, 'name') || paymentMethodRow.name,
+        payment_method_details: localizedMethodText(paymentMethodRow, lang, 'details'),
+      };
       await Promise.all([
-        notifyOrderByEmail(orderResult, settings),
-        notifyCustomerReceipt(orderResult, settings, lang),
+        notifyOrderByEmail(notifyOrder, settings),
+        notifyCustomerReceipt(notifyOrder, settings, lang),
       ]);
       return sendJson(res, 201, {
         order: orderResult,
         payment_info: {
+          code: paymentMethodRow.code,
+          name: localizedMethodText(paymentMethodRow, lang, 'name') || paymentMethodRow.name,
+          details: localizedMethodText(paymentMethodRow, lang, 'details'),
+          requires_ref: paymentMethodRow.requires_ref,
           wave_number: settings.wave_number || settings.phone_display,
           wave_name: settings.wave_name || 'SIDJONG',
           orange_money_number: settings.orange_money_number || settings.phone_display,
@@ -852,9 +928,9 @@ async function handler(req, res) {
 
       const productCategory = new Map(products.map((p) => [p.id, p.category_id]));
       const units = new Map();
-      const payments = { wave: 0, orange_money: 0, cod: 0 };
+      const payments = {};
       for (const order of validOrders) {
-        if (order.payment_method in payments) payments[order.payment_method] += 1;
+        payments[order.payment_method] = (payments[order.payment_method] || 0) + 1;
         for (const item of safeJsonParse(order.items_json, [])) {
           const categoryId = productCategory.get(item.product_id);
           if (categoryId) units.set(categoryId, (units.get(categoryId) || 0) + Number(item.qty || 0));
@@ -1218,6 +1294,12 @@ async function handler(req, res) {
       let customerNotified = false;
       if (statusChanged || paymentConfirmed) {
         const settings = await getSettingsMap();
+        const methodRow = await db.prepare('SELECT * FROM payment_methods WHERE code = ?').get(existing.payment_method);
+        if (methodRow) {
+          const m = formatPaymentMethod(methodRow);
+          orderResult.payment_method_name = localizedMethodText(m, orderResult.lang, 'name') || orderResult.payment_method_name;
+          orderResult.payment_method_details = localizedMethodText(m, orderResult.lang, 'details');
+        }
         const results = await Promise.all([
           statusChanged ? notifyOrderStatus(orderResult, settings, existing.order_status) : null,
           paymentConfirmed ? notifyPaymentConfirmed(orderResult, settings) : null,
@@ -1254,31 +1336,72 @@ async function handler(req, res) {
       return sendError(res, 405, 'Method not allowed');
     }
 
-    if (pathname === '/api/admin/markets') {
-      if (!(await requireAdmin(req, res))) return;
+    // Payment methods the owner adds per country (Wave, cash, mobile money, bank transfer…)
+    if (pathname === '/api/admin/payments') {
+      const admin = await requireAdmin(req, res);
+      if (!admin) return;
       if (method === 'GET') {
-        const s = await getSettingsMap();
-        return sendJson(res, 200, {
-          countries: safeJsonParse(s.countries_json, []),
-          payments: Object.fromEntries([...VALID_PAYMENT_METHODS].map((m) => [m, s[`pay_${m}_enabled`] !== '0'])),
-        });
+        return sendJson(res, 200, { payment_methods: await getPaymentMethods(false) });
       }
+      if (method === 'POST') {
+        const body = await readJson(req);
+        let data;
+        try {
+          data = cleanPaymentMethod(body, null);
+        } catch (err) {
+          return sendError(res, 400, err.message);
+        }
+        const code = await makeUniqueSlug('payment_methods', data.name, null, 'code');
+        const info = await db
+          .prepare(`
+            INSERT INTO payment_methods
+              (code, name, name_es, name_en, details_fr, details_es, details_en, countries_json, requires_ref, sort_order, is_active)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            RETURNING id
+          `)
+          .run(
+            code, data.name, data.name_es, data.name_en,
+            data.details_fr, data.details_es, data.details_en,
+            JSON.stringify(data.countries), data.requires_ref, data.sort_order, data.is_active
+          );
+        const created = await db.prepare('SELECT * FROM payment_methods WHERE id = ?').get(info.lastInsertRowid);
+        return sendJson(res, 201, { payment_method: formatPaymentMethod(created) });
+      }
+      return sendError(res, 405, 'Method not allowed');
+    }
+
+    const adminPaymentMatch = pathname.match(/^\/api\/admin\/payments\/(\d+)$/);
+    if (adminPaymentMatch) {
+      const admin = await requireAdmin(req, res);
+      if (!admin) return;
+      const id = Number(adminPaymentMatch[1]);
+      const existing = await db.prepare('SELECT * FROM payment_methods WHERE id = ?').get(id);
+      if (!existing) return sendError(res, 404, 'Payment method not found');
       if (method === 'PUT') {
         const body = await readJson(req);
-        const countries = (Array.isArray(body.countries) ? body.countries : []).map((c) => ({
-          code: String(c.code || '').trim().toUpperCase(), name: String(c.name || '').trim().slice(0, 60),
-          currency: String(c.currency || '').trim().toUpperCase(), active: Boolean(c.active),
-        }));
-        if (countries.some((c) => !/^[A-Z]{2}$/.test(c.code) || !c.name || !/^[A-Z]{3}$/.test(c.currency))) {
-          return sendError(res, 400, 'Cada país necesita código (2 letras), nombre y moneda (3 letras)');
+        let data;
+        try {
+          data = cleanPaymentMethod(body, existing);
+        } catch (err) {
+          return sendError(res, 400, err.message);
         }
-        const methods = [...VALID_PAYMENT_METHODS];
-        if (!countries.some((c) => c.active) || !methods.some((m) => body.payments?.[m])) {
-          return sendError(res, 400, 'Deja activo al menos un país y un método de pago');
-        }
-        const save = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value');
-        await save.run('countries_json', JSON.stringify(countries));
-        for (const m of methods) await save.run(`pay_${m}_enabled`, body.payments?.[m] ? '1' : '0');
+        await db
+          .prepare(`
+            UPDATE payment_methods
+            SET name = ?, name_es = ?, name_en = ?, details_fr = ?, details_es = ?, details_en = ?,
+                countries_json = ?, requires_ref = ?, sort_order = ?, is_active = ?, updated_at = ${NOW}
+            WHERE id = ?
+          `)
+          .run(
+            data.name, data.name_es, data.name_en,
+            data.details_fr, data.details_es, data.details_en,
+            JSON.stringify(data.countries), data.requires_ref, data.sort_order, data.is_active, id
+          );
+        const updated = await db.prepare('SELECT * FROM payment_methods WHERE id = ?').get(id);
+        return sendJson(res, 200, { payment_method: formatPaymentMethod(updated) });
+      }
+      if (method === 'DELETE') {
+        await db.prepare('DELETE FROM payment_methods WHERE id = ?').run(id);
         return sendJson(res, 200, { ok: true });
       }
       return sendError(res, 405, 'Method not allowed');

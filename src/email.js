@@ -100,7 +100,7 @@ function orderEmailRecipient(settings) {
 function buildOrderEmail(order, settings) {
   const storeName = settings.store_name || 'SIDJONG';
   const items = Array.isArray(order.items) ? order.items : [];
-  const payment = PAYMENT_LABELS[order.payment_method] || order.payment_method || '';
+  const payment = order.payment_method_name || PAYMENT_LABELS[order.payment_method] || order.payment_method || '';
   const paymentLine = order.payment_ref ? `${payment} · Ref. ${order.payment_ref}` : payment;
   const delivery = [order.address, order.city, order.zone_name].filter(Boolean).join(', ');
   const expires = order.expires_at ? formatExpiry(order.expires_at) : '';
@@ -264,6 +264,8 @@ const RECEIPT_COPY = {
         `Envoyez ${total} au ${s.orange_money_number || s.phone_display || ''} par Orange Money (code ${s.orange_money_code || '#144*391#'}) en indiquant la référence ${o.order_number}.`,
       cod: (_o, _s, total) => `Préparez ${total} en espèces pour le livreur.`,
     },
+    payGeneric: (method, total, ref) =>
+      `Paiement par ${method} (${total}). Indiquez la référence ${ref} et nous vous contactons sur WhatsApp pour finaliser.`,
     footer: (s) => {
       const phone = s.phone_display || s.whatsapp_number || '';
       const email = s.email || '';
@@ -294,6 +296,8 @@ const RECEIPT_COPY = {
         `Envía ${total} al ${s.orange_money_number || s.phone_display || ''} por Orange Money (código ${s.orange_money_code || '#144*391#'}) indicando la referencia ${o.order_number}.`,
       cod: (_o, _s, total) => `Ten listo ${total} en efectivo para el repartidor.`,
     },
+    payGeneric: (method, total, ref) =>
+      `Pago por ${method} (${total}). Indica la referencia ${ref} y te contactamos por WhatsApp para finalizarlo.`,
     footer: (s) => {
       const phone = s.phone_display || s.whatsapp_number || '';
       const email = s.email || '';
@@ -324,6 +328,8 @@ const RECEIPT_COPY = {
         `Send ${total} to ${s.orange_money_number || s.phone_display || ''} via Orange Money (code ${s.orange_money_code || '#144*391#'}) with reference ${o.order_number}.`,
       cod: (_o, _s, total) => `Please have ${total} in cash ready for the courier.`,
     },
+    payGeneric: (method, total, ref) =>
+      `Payment by ${method} (${total}). Share reference ${ref} and we will contact you on WhatsApp to complete it.`,
     footer: (s) => {
       const phone = s.phone_display || s.whatsapp_number || '';
       const email = s.email || '';
@@ -346,12 +352,16 @@ function buildCustomerReceiptEmail(order, settings, langInput) {
   const currency = settings.currency || 'FCFA';
   const money = (v) => formatMoney(v, lang, currency);
   const items = Array.isArray(order.items) ? order.items : [];
-  const method = copy.methods[order.payment_method] || order.payment_method || '';
+  const method = copy.methods[order.payment_method] || order.payment_method_name || order.payment_method || '';
   const date = formatOrderDate(order.created_at, lang);
   const delivery = [order.address, order.city, order.zone_name].filter(Boolean).join(', ');
-  const payLine = copy.pay[order.payment_method]
-    ? copy.pay[order.payment_method](order, settings, money(order.total_xof))
-    : '';
+  const totalText = money(order.total_xof);
+  const methodDetails = String(order.payment_method_details || '').trim();
+  const payLine = methodDetails
+    ? methodDetails.replaceAll('{total}', totalText).replaceAll('{ref}', order.order_number).replaceAll('{method}', method)
+    : copy.pay[order.payment_method]
+    ? copy.pay[order.payment_method](order, settings, totalText)
+    : copy.payGeneric(method, totalText, order.order_number);
   const paymentRefLine = order.payment_ref ? copy.paymentRef(order.payment_ref) : '';
   const footer = copy.footer(settings);
 
@@ -614,7 +624,7 @@ function buildOrderStatusEmail(order, settings, langInput) {
   const money = (v) => formatMoney(v, lang, currency);
   const items = Array.isArray(order.items) ? order.items : [];
   const delivery = [order.address, order.city, order.zone_name].filter(Boolean).join(', ');
-  const method = copy.methods[order.payment_method] || order.payment_method || '';
+  const method = copy.methods[order.payment_method] || order.payment_method_name || order.payment_method || '';
   const message = statusCopy.message({
     number: order.order_number,
     store,
@@ -767,7 +777,7 @@ function buildPaymentConfirmedEmail(order, settings, langInput) {
   const money = (v) => formatMoney(v, lang, currency);
   const items = Array.isArray(order.items) ? order.items : [];
   const delivery = [order.address, order.city, order.zone_name].filter(Boolean).join(', ');
-  const method = copy.methods[order.payment_method] || order.payment_method || '';
+  const method = copy.methods[order.payment_method] || order.payment_method_name || order.payment_method || '';
   const message = payCopy.message({
     number: order.order_number,
     store,

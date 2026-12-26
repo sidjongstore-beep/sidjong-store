@@ -132,5 +132,20 @@ window.SIDJONG_I18N.en = {
   "footer_rights": "All rights reserved.",
   "free_ship_left": "Add another",
   "free_ship_for": "for FREE delivery in this area!",
-  "free_ship_reached": "Congratulations! You get FREE delivery!"
+  "free_ship_reached": "Congratulations! You get FREE delivery!",
+  "country_label": "Delivery country",
+  "country_pick": "Choose your country",
+  "country_pick_sub": "Delivery and payment methods suited to your country.",
+  "country_search": "Search for a country…",
+  "country_none": "No country matches your search.",
+  "country_change": "Change",
+  "order_ref_placeholder": "your order number",
+  "no_zones_title": "Delivery not available in this country yet",
+  "no_zones_sub": "Message us on WhatsApp to arrange delivery to {country}.",
+  "no_methods_country": "No payment methods available in this country",
+  "no_methods_sub": "Message us on WhatsApp and we will tell you how to pay.",
+  "contact_whatsapp": "Message on WhatsApp",
+  "pay_custom_plain": "Payment by {method} ({total}). We will contact you on WhatsApp to complete it.",
+  "ok_pay_custom_plain": "Payment by {method} ({total}). We will contact you on WhatsApp to complete it — reference {ref}.",
+  "checkout_unavailable": "Checkout is not available in this country yet."
 };

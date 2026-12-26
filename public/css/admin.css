@@ -333,3 +333,21 @@ tr.sub-row { background: rgba(255,255,255,.35); }
   .login-go:hover { transform: translateX(2px); }
 }
 .sidebar .nav-item { font-size: .86rem; gap: 9px; white-space: nowrap; }
+
+/* Payment methods per country + country pickers */
+.flag { display: inline-block; width: 20px; height: 15px; border-radius: 2px; object-fit: cover; vertical-align: -2px; flex: none; box-shadow: 0 0 0 1px rgba(18,57,58,.12); }
+.pm-name { display: flex; align-items: center; gap: 10px; }
+.pm-name > div { min-width: 0; }
+.pm-name small { display: block; font-weight: 500; color: var(--muted); font-size: .8rem; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pm-countries { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; font-size: .82rem; font-weight: 600; }
+.pm-countries .flag { width: 22px; height: 16px; }
+.pm-mono { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 32px; border-radius: 9px; background: var(--navy); color: #fff; font-weight: 800; font-size: .72rem; flex: none; }
+.pm-tag { display: inline-flex; align-items: center; min-height: 26px; padding: 0 9px; border-radius: 999px; background: var(--soft); border: 1px solid var(--border); font-size: .74rem; font-weight: 700; color: var(--ink-soft); }
+.country-checks { max-height: 230px; overflow-y: auto; border: 1px solid var(--border); border-radius: 18px; padding: 6px; display: flex; flex-direction: column; gap: 2px; background: var(--soft); }
+.country-checks label { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; font-size: .88rem; font-weight: 600; cursor: pointer; }
+.country-checks label:hover { background: #fff; }
+.country-checks input { accent-color: var(--navy); width: 18px; height: 18px; margin: 0; flex: none; }
+.country-checks.disabled { opacity: .45; pointer-events: none; }
+.check-inline { display: inline-flex; align-items: center; gap: 8px; font-size: .88rem; font-weight: 700; cursor: pointer; margin-bottom: 8px; }
+.check-inline input { width: 18px; height: 18px; accent-color: var(--navy); margin: 0; }
+.zone-country { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; color: var(--muted); white-space: nowrap; }
