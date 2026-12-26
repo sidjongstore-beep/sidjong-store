@@ -1533,9 +1533,18 @@ async function handler(req, res) {
       const body = await readJson(req);
       const upsert = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
       for (const [key, val] of Object.entries(body)) {
-        if (/^[a-z0-9_]{1,64}$/.test(key)) {
-          await upsert.run(key, String(val ?? ''));
+        if (!/^[a-z0-9_]{1,64}$/.test(key)) continue;
+        let value = String(val ?? '');
+        if (key === 'storefront_countries_json' && value.trim()) {
+          let codes = [];
+          try { codes = JSON.parse(value); } catch { codes = []; }
+          const valid = Array.isArray(codes)
+            ? [...new Set(codes.map((c) => String(c || '').trim().toUpperCase()).filter((c) => COUNTRY_CODES.has(c)))]
+            : [];
+          if (!valid.length) return sendError(res, 400, 'La lista de países de la tienda no es válida');
+          value = JSON.stringify(valid);
         }
+        await upsert.run(key, value);
       }
       return sendJson(res, 200, { settings: await getSettingsMap() });
     }
