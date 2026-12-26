@@ -502,10 +502,239 @@ async function notifyCustomerReceipt(order, settings, lang) {
   return sendResendEmail(payload);
 }
 
+// ─── Order status updates (FR / ES / EN) ────────────────────────
+
+const NOTIFIABLE_STATUSES = new Set(['confirmed', 'preparing', 'shipped', 'delivered', 'cancelled']);
+
+const STATUS_NAMES = {
+  fr: { pending: 'En attente de confirmation', confirmed: 'Confirmée', preparing: 'En préparation', shipped: 'En route', delivered: 'Livrée', cancelled: 'Annulée' },
+  es: { pending: 'Pendiente de confirmación', confirmed: 'Confirmado', preparing: 'En preparación', shipped: 'En camino', delivered: 'Entregado', cancelled: 'Cancelado' },
+  en: { pending: 'Awaiting confirmation', confirmed: 'Confirmed', preparing: 'Being prepared', shipped: 'On its way', delivered: 'Delivered', cancelled: 'Cancelled' },
+};
+
+const STATUS_COPY = {
+  fr: {
+    statusLabel: 'Statut',
+    confirmed: {
+      heading: 'Commande confirmée',
+      subject: (n, s) => `Votre commande ${n} est confirmée — ${s}`,
+      message: (c) => `Bonne nouvelle : votre commande ${c.number} est confirmée. Nous la préparons et vous tiendrons informé(e) de son avancement.`,
+    },
+    preparing: {
+      heading: 'Commande en préparation',
+      subject: (n, s) => `Votre commande ${n} est en préparation — ${s}`,
+      message: (c) => `Votre commande ${c.number} est en cours de préparation. Nous vous préviendrons dès qu'elle partira.`,
+    },
+    shipped: {
+      heading: 'Commande en route',
+      subject: (n, s) => `Votre commande ${n} est en route — ${s}`,
+      message: (c) => `Votre commande ${c.number} a quitté nos locaux et arrive à ${c.delivery}. Le livreur vous contactera au ${c.phone} pour organiser la remise.`,
+    },
+    delivered: {
+      heading: 'Commande livrée',
+      subject: (n, s) => `Votre commande ${n} a été livrée — ${s}`,
+      message: (c) => `Votre commande ${c.number} a été livrée à ${c.delivery}. Merci d'avoir choisi ${c.store} !`,
+    },
+    cancelled: {
+      heading: 'Commande annulée',
+      subject: (n, s) => `Votre commande ${n} a été annulée — ${s}`,
+      message: (c) =>
+        `Votre commande ${c.number} a été annulée.${c.paid ? ' Si vous avez déjà effectué le paiement, nous vous contacterons pour organiser le remboursement.' : ''} Vous pouvez passer une nouvelle commande quand vous le souhaitez, ou nous écrire pour toute question.`,
+    },
+  },
+  es: {
+    statusLabel: 'Estado',
+    confirmed: {
+      heading: 'Pedido confirmado',
+      subject: (n, s) => `Tu pedido ${n} está confirmado — ${s}`,
+      message: (c) => `Buenas noticias: tu pedido ${c.number} está confirmado. Lo estamos preparando y te mantendremos informado.`,
+    },
+    preparing: {
+      heading: 'Pedido en preparación',
+      subject: (n, s) => `Tu pedido ${n} está en preparación — ${s}`,
+      message: (c) => `Tu pedido ${c.number} está en preparación. Te avisaremos en cuanto salga para entrega.`,
+    },
+    shipped: {
+      heading: 'Pedido en camino',
+      subject: (n, s) => `Tu pedido ${n} está en camino — ${s}`,
+      message: (c) => `Tu pedido ${c.number} ya salió y va camino a ${c.delivery}. El repartidor te contactará al ${c.phone} para coordinar la entrega.`,
+    },
+    delivered: {
+      heading: 'Pedido entregado',
+      subject: (n, s) => `Tu pedido ${n} ha sido entregado — ${s}`,
+      message: (c) => `Tu pedido ${c.number} fue entregado en ${c.delivery}. ¡Gracias por elegir ${c.store}!`,
+    },
+    cancelled: {
+      heading: 'Pedido cancelado',
+      subject: (n, s) => `Tu pedido ${n} ha sido cancelado — ${s}`,
+      message: (c) =>
+        `Tu pedido ${c.number} fue cancelado.${c.paid ? ' Si ya habías pagado, te contactaremos para coordinar el reembolso.' : ''} Puedes hacer un nuevo pedido cuando quieras o escribirnos si tienes alguna duda.`,
+    },
+  },
+  en: {
+    statusLabel: 'Status',
+    confirmed: {
+      heading: 'Order confirmed',
+      subject: (n, s) => `Your order ${n} is confirmed — ${s}`,
+      message: (c) => `Good news: your order ${c.number} is confirmed. We are preparing it and will keep you updated.`,
+    },
+    preparing: {
+      heading: 'Order being prepared',
+      subject: (n, s) => `Your order ${n} is being prepared — ${s}`,
+      message: (c) => `Your order ${c.number} is being prepared. We will let you know as soon as it ships.`,
+    },
+    shipped: {
+      heading: 'Order on its way',
+      subject: (n, s) => `Your order ${n} is on its way — ${s}`,
+      message: (c) => `Your order ${c.number} is on its way to ${c.delivery}. The courier will call you at ${c.phone} to arrange the drop-off.`,
+    },
+    delivered: {
+      heading: 'Order delivered',
+      subject: (n, s) => `Your order ${n} has been delivered — ${s}`,
+      message: (c) => `Your order ${c.number} was delivered to ${c.delivery}. Thank you for choosing ${c.store}!`,
+    },
+    cancelled: {
+      heading: 'Order cancelled',
+      subject: (n, s) => `Your order ${n} was cancelled — ${s}`,
+      message: (c) =>
+        `Your order ${c.number} was cancelled.${c.paid ? ' If you already paid, we will contact you to arrange a refund.' : ''} You can place a new order whenever you like, or message us with any questions.`,
+    },
+  },
+};
+
+function buildOrderStatusEmail(order, settings, langInput) {
+  const lang = LANGS.has(langInput) ? langInput : 'fr';
+  const status = String(order.order_status || '');
+  const statusCopy = STATUS_COPY[lang][status];
+  if (!statusCopy || !NOTIFIABLE_STATUSES.has(status)) throw new Error(`Unsupported order status email: ${status}`);
+
+  const copy = RECEIPT_COPY[lang];
+  const store = settings.store_name || 'SIDJONG';
+  const currency = settings.currency || 'FCFA';
+  const money = (v) => formatMoney(v, lang, currency);
+  const items = Array.isArray(order.items) ? order.items : [];
+  const delivery = [order.address, order.city, order.zone_name].filter(Boolean).join(', ');
+  const method = copy.methods[order.payment_method] || order.payment_method || '';
+  const message = statusCopy.message({
+    number: order.order_number,
+    store,
+    delivery,
+    phone: order.customer_phone || '',
+    paid: order.payment_status === 'paid' || Boolean(order.payment_ref),
+  });
+  const footer = copy.footer(settings);
+  const subject = statusCopy.subject(order.order_number, store).replace(/[\r\n]+/g, ' ').slice(0, 180);
+
+  const rows = [
+    [copy.order, order.order_number],
+    [STATUS_COPY[lang].statusLabel, STATUS_NAMES[lang][status] || status],
+    [copy.total, money(order.total_xof)],
+    [copy.payment, method],
+    [copy.deliverTo, delivery || '—'],
+  ];
+
+  const itemsText = items
+    .map((it) => `${it.qty} × ${itemNameForLang(it, lang)}`)
+    .join('\n');
+
+  const text = [
+    `${store} — ${statusCopy.heading}`,
+    '',
+    message,
+    '',
+    ...rows.map(([label, value]) => `${label}: ${value}`),
+    '',
+    `${copy.items}:`,
+    itemsText,
+    '',
+    footer,
+  ].join('\n').replace(/\n{3,}/g, '\n\n');
+
+  const rowsHtml = rows
+    .map(
+      ([label, value]) => `
+        <tr>
+          <td style="padding:6px 16px 6px 0;color:#56635f;font-size:13px;white-space:nowrap;vertical-align:top">${escapeHtml(label)}</td>
+          <td style="padding:6px 0;color:#16201f;font-size:14px;line-height:1.5">${escapeHtml(value)}</td>
+        </tr>`
+    )
+    .join('');
+
+  const itemsHtml = items
+    .map(
+      (it) => `
+        <tr>
+          <td style="padding:6px 0;color:#16201f;font-size:14px">${escapeHtml(it.qty)} × ${escapeHtml(itemNameForLang(it, lang))}</td>
+        </tr>`
+    )
+    .join('');
+
+  const html = `<!DOCTYPE html>
+<html lang="${lang}">
+  <body style="margin:0;padding:24px 12px;background:#eef1ee;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:18px;overflow:hidden">
+      <tr>
+        <td style="padding:22px 24px;background:#12393a;color:#ffffff">
+          <div style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;opacity:.75">${escapeHtml(store)}</div>
+          <div style="margin-top:6px;font-size:21px;font-weight:600">${escapeHtml(statusCopy.heading)}</div>
+          <div style="margin-top:4px;font-size:14px;opacity:.85">${escapeHtml(order.order_number)}</div>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:20px 24px 10px;color:#16201f;font-size:15px;line-height:1.6">${escapeHtml(message)}</td>
+      </tr>
+      <tr>
+        <td style="padding:0 24px 4px">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rowsHtml}</table>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:10px 24px 22px">
+          <div style="font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#56635f;padding-bottom:4px">${escapeHtml(copy.items)}</div>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${itemsHtml}</table>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:14px 24px;background:#eef1ee;color:#56635f;font-size:13px;line-height:1.5">${escapeHtml(footer)}</td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+
+  return { subject, html, text };
+}
+
+async function notifyOrderStatus(order, settings, previousStatus) {
+  const status = String(order.order_status || '');
+  if (!NOTIFIABLE_STATUSES.has(status) || status === previousStatus) {
+    return { sent: false, reason: 'no_status_change' };
+  }
+  const recipient = String(order.customer_email || '').trim();
+  if (!EMAIL_RE.test(recipient)) return { sent: false, reason: 'no_customer_email' };
+
+  const apiKey = resendApiKey();
+  if (!apiKey) return { sent: false, reason: 'not_configured' };
+
+  const store = settings || {};
+  const { subject, html, text } = buildOrderStatusEmail(order, store, order.lang);
+  const payload = {
+    from: String(process.env.RESEND_FROM || DEFAULT_FROM).trim(),
+    to: [recipient],
+    subject,
+    html,
+    text,
+  };
+  const replyTo = String(store.email || '').trim();
+  if (EMAIL_RE.test(replyTo)) payload.reply_to = replyTo;
+  return sendResendEmail(payload);
+}
+
 module.exports = {
   notifyOrderByEmail,
   notifyCustomerReceipt,
+  notifyOrderStatus,
   buildOrderEmail,
   buildCustomerReceiptEmail,
+  buildOrderStatusEmail,
   orderEmailRecipient,
 };

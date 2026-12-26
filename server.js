@@ -22,7 +22,7 @@ const {
   saveBase64DataUrl,
   parseMultipartSingleFile,
 } = require('./src/upload');
-const { notifyOrderByEmail, notifyCustomerReceipt } = require('./src/email');
+const { notifyOrderByEmail, notifyCustomerReceipt, notifyOrderStatus } = require('./src/email');
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -272,6 +272,7 @@ function formatOrder(row) {
     customer_name: row.customer_name,
     customer_phone: row.customer_phone,
     customer_email: row.customer_email || '',
+    lang: row.lang || 'fr',
     zone_id: row.zone_id,
     zone_name: row.zone_name || '',
     address: row.address,
@@ -647,11 +648,11 @@ async function handler(req, res) {
         const info = await t
           .prepare(`
             INSERT INTO orders (
-              order_number, customer_name, customer_phone, customer_email,
+              order_number, customer_name, customer_phone, customer_email, lang,
               zone_id, zone_name, address, city, notes,
               payment_method, payment_status, payment_ref, order_status,
               subtotal_xof, delivery_fee_xof, total_xof, items_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, 'pending', ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, 'pending', ?, ?, ?, ?)
             RETURNING id
           `)
           .run(
@@ -659,6 +660,7 @@ async function handler(req, res) {
             customerName,
             customerPhone,
             customerEmail,
+            lang,
             zone.id,
             zone.name,
             address,
@@ -1210,7 +1212,14 @@ async function handler(req, res) {
       }
 
       const updated = await db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
-      return sendJson(res, 200, { order: formatOrder(updated) });
+      const orderResult = formatOrder(updated);
+      let customerNotified = false;
+      if (nextStatus !== existing.order_status) {
+        const settings = await getSettingsMap();
+        const emailResult = await notifyOrderStatus(orderResult, settings, existing.order_status);
+        customerNotified = Boolean(emailResult.sent);
+      }
+      return sendJson(res, 200, { order: orderResult, customer_notified: customerNotified });
     }
 
     // Admin delivery zones CRUD

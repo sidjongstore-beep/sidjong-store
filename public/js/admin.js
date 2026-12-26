@@ -1008,10 +1008,11 @@
 
         <form id="order-update-form" class="form-grid">
           <div class="field">
-            <label>Estado del pedido</label>
+            <label for="of-status">Estado del pedido</label>
             <select id="of-status">
               ${Object.entries(ORDER_STATUS_LABELS).map(([k, [lbl]]) => `<option value="${k}" ${o.order_status === k ? 'selected' : ''}>${lbl}</option>`).join('')}
             </select>
+            <small style="color:var(--muted);font-size:0.8rem;">Si cambias el estado y el cliente dejó su email, recibirá un aviso por correo.</small>
           </div>
           <div class="field">
             <label>Estado del pago</label>
@@ -1033,7 +1034,7 @@
 
     document.getElementById('order-update-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      await api(`/api/admin/orders/${o.id}`, {
+      const data = await api(`/api/admin/orders/${o.id}`, {
         method: 'PUT',
         body: JSON.stringify({
           order_status: document.getElementById('of-status').value,
@@ -1041,7 +1042,7 @@
           payment_ref: document.getElementById('of-pay-ref').value.trim(),
         }),
       });
-      toast('Pedido actualizado');
+      toast(data.customer_notified ? 'Pedido actualizado. Se envió el aviso al cliente por email.' : 'Pedido actualizado');
       closeModal();
       onSaved();
       refreshNotifications({ announce: false });
@@ -1288,11 +1289,11 @@
         const order = pending.find((o) => o.id === Number(b.dataset.validateOrder));
         b.disabled = true;
         try {
-          await api(`/api/admin/orders/${b.dataset.validateOrder}`, {
+          const data = await api(`/api/admin/orders/${b.dataset.validateOrder}`, {
             method: 'PUT',
             body: JSON.stringify({ order_status: 'confirmed' }),
           });
-          toast(`Pedido ${order?.order_number || ''} validado`);
+          toast(`Pedido ${order?.order_number || ''} validado${data.customer_notified ? '. Aviso enviado al cliente por email.' : ''}`);
           await renderMessages();
         } catch (err) {
           b.disabled = false;
