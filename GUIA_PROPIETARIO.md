@@ -84,6 +84,11 @@ Productos, pedidos y ajustes no se borran.
 - Los pedidos que siguen en **Pendiente** y sin pagar después de **48 horas** se cancelan solos y su stock vuelve a la tienda. Para conservar un pedido (por ejemplo, uno contra entrega que vas a enviar), cámbialo a **Confirmado** o marca el pago como **Pagado**.
 - Usa el botón verde **WhatsApp al cliente** para abrir un chat directo con el mensaje ya preparado.
 
+### 🔔 Avisos de pedidos nuevos (`Mensajes`)
+- Cada pedido nuevo aparece arriba de **Mensajes** en el bloque **Pedidos por validar**, con el cliente, la entrega, los artículos y el total.
+- Pulsa **Validar** para confirmarlo: el pedido pasa a **Confirmado** en `Pedidos` y desaparece de la lista de validar. Con **Detalle** puedes cambiar el pago, la referencia o escribir al cliente por WhatsApp.
+- La campana de arriba muestra la suma de mensajes de contacto sin leer y pedidos pendientes de validar. El panel se actualiza solo cada 20 segundos y avisa con un mensaje cuando entra un pedido nuevo.
+
 ### 🚚 Configurar zonas y tarifas de envío (`Zonas de envío`)
 Puedes añadir, modificar o eliminar zonas (Dakar Centre, Almadies, Banlieue/Rufisque, Thiès/Mbour/Saly, otras regiones), su coste en **FCFA**, el umbral de **envío gratuito** y el plazo estimado.
 

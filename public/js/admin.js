@@ -12,6 +12,9 @@
     orders: [],
     zones: [],
     messages: [],
+    pendingOrders: [],
+    knownPendingIds: null,
+    notifyTimer: null,
     settings: {},
     productSearch: '',
     orderFilter: '',
@@ -66,6 +69,9 @@
   }
 
   function showLogin() {
+    stopNotifications();
+    state.user = null;
+    state.knownPendingIds = null;
     document.getElementById('login-screen').classList.remove('hide');
     document.getElementById('admin-shell').classList.add('hide');
   }
@@ -81,6 +87,7 @@
     document.getElementById('login-screen').classList.add('hide');
     document.getElementById('admin-shell').classList.remove('hide');
     switchTab(state.tab);
+    startNotifications();
   }
 
   // Phone photos are several MB; scale them down before uploading
@@ -122,7 +129,7 @@
     categories: 'Categorías y subcategorías',
     orders: 'Pedidos de clientes',
     zones: 'Zonas y costes de envío (Senegal)',
-    messages: 'Mensajes de contacto',
+    messages: 'Mensajes y pedidos por validar',
     settings: 'Ajustes y seguridad',
   };
 
@@ -282,11 +289,60 @@
   }
 
   function setBadges(stats) {
-    const count = stats.unread_messages;
+    // The bell counts unread contact messages plus orders still waiting to be validated
+    const count = (Number(stats.unread_messages) || 0) + (Number(stats.pending_orders) || 0);
     const badge = document.getElementById('msg-badge');
     badge.textContent = count;
     badge.classList.toggle('hide', !count);
     document.getElementById('bell-dot').classList.toggle('hide', !count);
+  }
+
+  // ─── Order notifications ─────────────────────────────────────
+  const NOTIFY_POLL_MS = 20000;
+
+  function markPendingOrders(pending) {
+    state.knownPendingIds = new Set(pending.map((o) => o.id));
+  }
+
+  async function refreshNotifications({ announce = true } = {}) {
+    try {
+      const data = await api('/api/admin/notifications');
+      const pending = data.pending_orders || [];
+      setBadges({ unread_messages: data.unread_messages, pending_orders: pending.length });
+
+      // Orders that were not pending the last time we looked are new for the admin
+      const fresh = announce && state.knownPendingIds
+        ? pending.filter((o) => !state.knownPendingIds.has(o.id))
+        : [];
+      markPendingOrders(pending);
+      state.pendingOrders = pending;
+
+      if (fresh.length) {
+        const first = fresh[0];
+        toast(
+          fresh.length === 1
+            ? `Nuevo pedido ${first.order_number}: ${first.customer_name} · ${fcfa(first.total_xof)}`
+            : `${fresh.length} pedidos nuevos por validar`
+        );
+        if (state.tab === 'messages') await renderMessages();
+      }
+    } catch {
+      // Session expiry shows the login screen (which stops polling); network errors retry on the next poll
+    }
+  }
+
+  function stopNotifications() {
+    clearInterval(state.notifyTimer);
+    state.notifyTimer = null;
+  }
+
+  function startNotifications() {
+    stopNotifications();
+    state.knownPendingIds = null;
+    refreshNotifications({ announce: false });
+    state.notifyTimer = setInterval(() => {
+      if (!document.hidden) refreshNotifications();
+    }, NOTIFY_POLL_MS);
   }
 
   // ─── 2. Products CRUD ────────────────────────────────────────
@@ -924,7 +980,7 @@
     );
   }
 
-  function openOrderModal(o) {
+  function openOrderModal(o, onSaved = renderOrders) {
     const cleanPhone = String(o.customer_phone || '').replace(/\D/g, '');
     const waUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(`Bonjour ${o.customer_name}, concernant votre commande SIDJONG ${o.order_number} (${fcfa(o.total_xof)}) : `)}`;
     openModal(
@@ -987,7 +1043,8 @@
       });
       toast('Pedido actualizado');
       closeModal();
-      renderOrders();
+      onSaved();
+      refreshNotifications({ announce: false });
     });
   }
 
@@ -1143,17 +1200,65 @@
     });
   }
 
-  // ─── 6. Contact Messages ─────────────────────────────────────
+  // ─── 6. Contact Messages & orders to validate ────────────────
   async function renderMessages() {
-    const data = await api('/api/admin/messages');
+    const [data, notif] = await Promise.all([api('/api/admin/messages'), api('/api/admin/notifications')]);
     state.messages = data.messages || [];
+    const pending = notif.pending_orders || [];
+    state.pendingOrders = pending;
+    markPendingOrders(pending);
+    setBadges({ unread_messages: notif.unread_messages, pending_orders: pending.length });
+
     const content = document.getElementById('admin-content');
+
+    const pendingRows = pending
+      .map((o) => {
+        const items = (o.items || []).map((i) => `${i.qty}× ${i.name}`).join(', ');
+        return `<li class="pending-item">
+          <div class="pending-head">
+            <div class="pending-id">
+              <strong>${esc(o.order_number)}</strong>
+              <small>${esc((o.created_at || '').slice(0, 16))} · ${esc(PAY_METHOD_LABELS[o.payment_method] || o.payment_method)}</small>
+            </div>
+            <strong class="pending-total">${esc(fcfa(o.total_xof))}</strong>
+          </div>
+          <div class="pending-info">
+            <span><b>${esc(o.customer_name)}</b> · ${esc(o.customer_phone)}</span>
+            <span>${esc(o.zone_name)} — ${esc(o.address)}</span>
+            <span>${esc(items)}</span>
+          </div>
+          <div class="pending-foot">
+            <div class="row-actions">
+              <span class="pill pill-amber">Pendiente</span>
+              ${o.expires_at ? expiryPill(o.expires_at) : ''}
+            </div>
+            <div class="row-actions">
+              <button type="button" class="btn btn-primary btn-sm" data-validate-order="${o.id}">${window.icon('check', 15)} Validar</button>
+              <button type="button" class="btn btn-outline btn-sm" data-view-order="${o.id}">Detalle</button>
+            </div>
+          </div>
+        </li>`;
+      })
+      .join('');
+
     content.innerHTML = `
       ${statRow([
-        ['Mensajes', state.messages.length],
-        ['Sin leer', state.messages.filter((m) => m.status === 'new').length],
+        ['Pedidos por validar', pending.length],
+        ['Mensajes recibidos', state.messages.length],
+        ['Mensajes sin leer', state.messages.filter((m) => m.status === 'new').length],
       ])}
-      <div class="panel">
+      <section class="panel">
+        <div class="panel-head">
+          <div class="panel-title">
+            <h3>Pedidos por validar (${pending.length})</h3>
+            <small>Pedidos nuevos enviados desde la tienda. Pulsa <strong>Validar</strong> para confirmarlos: el pedido pasa a <strong>Confirmado</strong> y deja de avisar. Si no se valida ni se paga en 48 horas, se cancela solo y el stock vuelve a la tienda.</small>
+          </div>
+        </div>
+        ${pendingRows
+          ? `<ul class="pending-list">${pendingRows}</ul>`
+          : '<p class="card-empty">No hay pedidos pendientes de validar. Todo al día.</p>'}
+      </section>
+      <section class="panel">
         <div class="panel-head"><h3>Mensajes recibidos (${state.messages.length})</h3></div>
         <div class="table-wrap">
           <table>
@@ -1175,8 +1280,34 @@
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
     `;
+
+    content.querySelectorAll('[data-validate-order]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        const order = pending.find((o) => o.id === Number(b.dataset.validateOrder));
+        b.disabled = true;
+        try {
+          await api(`/api/admin/orders/${b.dataset.validateOrder}`, {
+            method: 'PUT',
+            body: JSON.stringify({ order_status: 'confirmed' }),
+          });
+          toast(`Pedido ${order?.order_number || ''} validado`);
+          await renderMessages();
+        } catch (err) {
+          b.disabled = false;
+          toast(err.message, true);
+        }
+      })
+    );
+
+    content.querySelectorAll('[data-view-order]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const order = pending.find((o) => o.id === Number(b.dataset.viewOrder));
+        if (order) openOrderModal(order, renderMessages);
+      })
+    );
+
     content.querySelectorAll('[data-mark-msg]').forEach((b) =>
       b.addEventListener('click', async () => {
         await api(`/api/admin/messages/${b.dataset.markMsg}`, {
@@ -1319,9 +1450,9 @@
       await switchTab('products');
       openProductModal(null);
     });
-    // Opening or closing a message changes the unread count
-    document.getElementById('admin-content').addEventListener('click', (e) => {
-      if (e.target.closest('[data-mark-msg]')) setTimeout(() => api('/api/admin/dashboard').then((d) => setBadges(d.stats)).catch(() => {}), 600);
+    // Poll right away when the admin comes back to a backgrounded tab
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && state.user) refreshNotifications();
     });
     document.getElementById('mobile-menu-btn').addEventListener('click', () => {
       document.getElementById('admin-sidebar').classList.toggle('open');

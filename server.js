@@ -1342,6 +1342,20 @@ async function handler(req, res) {
       return sendJson(res, 200, { ok: true });
     }
 
+    // Everything the admin still has to act on: orders awaiting validation and unread contact messages
+    if (pathname === '/api/admin/notifications' && method === 'GET') {
+      const admin = await requireAdmin(req, res);
+      if (!admin) return;
+      const [pendingRows, unread] = await Promise.all([
+        db.prepare("SELECT * FROM orders WHERE order_status = 'pending' ORDER BY id DESC").all(),
+        db.prepare("SELECT COUNT(*) AS cnt FROM contact_messages WHERE status = 'new'").get(),
+      ]);
+      return sendJson(res, 200, {
+        pending_orders: pendingRows.map(formatOrder),
+        unread_messages: unread.cnt,
+      });
+    }
+
     // Admin contact messages
     if (pathname === '/api/admin/messages' && method === 'GET') {
       const admin = await requireAdmin(req, res);
