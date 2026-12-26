@@ -17,6 +17,7 @@
     categories: [],
     zones: [],
     methods: [],
+    rates: {},
     country: localStorage.getItem(COUNTRY_KEY) || 'SN',
     allProducts: [],
     cart: loadCart(),
@@ -136,9 +137,75 @@
     return localized || state.settings[`${baseKey}_fr`] || state.settings[baseKey] || '';
   }
 
+  // Prices are stored in XOF (FCFA) and shown in the shopper's country currency.
+  function countryCurrency(code = state.country) {
+    const currency = String(countryInfo(code)?.currency || 'XOF').toUpperCase();
+    return /^[A-Z]{3}$/.test(currency) ? currency : 'XOF';
+  }
+
+  // Falls back to the base currency until a rate for the country's currency is known.
+  function activeCurrency(code = state.country) {
+    const currency = countryCurrency(code);
+    if (currency === 'XOF') return 'XOF';
+    const rate = Number(state.rates?.[currency]);
+    return Number.isFinite(rate) && rate > 0 ? currency : 'XOF';
+  }
+
+  function convertFromXof(amountXof) {
+    const amount = Number(amountXof || 0);
+    const currency = activeCurrency();
+    const rate = Number(state.rates?.[currency]);
+    if (currency === 'XOF' || !Number.isFinite(rate) || rate <= 0) return amount;
+    return amount * rate;
+  }
+
+  function convertToXof(amount) {
+    const value = Number(amount || 0);
+    const currency = activeCurrency();
+    const rate = Number(state.rates?.[currency]);
+    if (currency === 'XOF' || !Number.isFinite(rate) || rate <= 0) return value;
+    return value / rate;
+  }
+
+  function currencyChipLabel(code = state.country) {
+    const currency = activeCurrency(code);
+    if (currency === 'XOF') return 'FCFA (XOF)';
+    try {
+      const symbol =
+        new Intl.NumberFormat(state.lang, { style: 'currency', currency, currencyDisplay: 'narrowSymbol' })
+          .formatToParts(0)
+          .find((part) => part.type === 'currency')?.value || '';
+      return symbol && symbol !== currency ? `${currency} (${symbol})` : currency;
+    } catch {
+      return currency;
+    }
+  }
+
   function formatFCFA(amount) {
+    const currency = activeCurrency();
+    const rate = Number(state.rates?.[currency]);
+    if (currency !== 'XOF' && Number.isFinite(rate) && rate > 0) {
+      try {
+        return new Intl.NumberFormat(state.lang, {
+          style: 'currency',
+          currency,
+          currencyDisplay: 'narrowSymbol',
+        }).format(convertFromXof(amount));
+      } catch {
+        // fall back to the base currency when the browser cannot format this currency
+      }
+    }
     const num = Math.round(Number(amount || 0));
     return `${num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} FCFA`;
+  }
+
+  // Settings copy may quote base-currency prices (e.g. "dès 15 000 FCFA").
+  function localizeFcfaText(text) {
+    if (activeCurrency() === 'XOF') return text;
+    return String(text || '').replace(/(\d[\d\s\u00a0\u202f.,]*)\s*(?:FCFA|XOF)\b/gi, (match, digits) => {
+      const value = Number(digits.replace(/[^\d]/g, ''));
+      return Number.isFinite(value) && value > 0 ? formatFCFA(value) : match;
+    });
   }
 
   function discountPercent(price, compare) {
@@ -354,7 +421,7 @@
     if (mInput) mInput.placeholder = t('search_placeholder');
 
     const promoEl = document.getElementById('promo-bar-text');
-    if (promoEl && state.settings.promo_bar_fr) promoEl.textContent = settingLoc('promo_bar');
+    if (promoEl && state.settings.promo_bar_fr) promoEl.textContent = localizeFcfaText(settingLoc('promo_bar'));
     const tagEl = document.getElementById('footer-tagline');
     if (tagEl && state.settings.tagline_fr) tagEl.textContent = settingLoc('tagline');
 
@@ -374,6 +441,8 @@
     if (!btn) return;
     btn.innerHTML = `${flagImg(state.country)}<span>${esc(countryLabel(state.country))}</span>${ic('chevronDown', 13, 2)}`;
     btn.setAttribute('aria-label', `${t('country_pick')} — ${countryLabel(state.country)}`);
+    const currencyEl = document.getElementById('country-currency');
+    if (currencyEl) currencyEl.textContent = activeCurrency();
   }
 
   let pickerReturnFocus = null;
@@ -457,8 +526,7 @@
     if (!storefrontCountries().some((c) => c.code === code)) return;
     state.country = code;
     localStorage.setItem(COUNTRY_KEY, code);
-    updateCountryButton();
-    renderMobileMenu();
+    applyShellTranslations();
     renderRoute();
   }
 
@@ -511,7 +579,7 @@
             ? `<img class="pay-logo" src="${darkLogos[m.code]}" alt="${esc(methodLabel(m))}" />`
             : `<span class="footer-chip">${esc(methodLabel(m))}</span>`
         )
-        .join('')}<span class="footer-chip">FCFA (XOF)</span>`;
+        .join('')}<span class="footer-chip">${esc(currencyChipLabel())}</span>`;
     }
 
     const catList = document.getElementById('footer-categories-list');
@@ -1044,11 +1112,11 @@
             </div>
 
             <div class="filter-group">
-              <h4>${esc(t('filter_price'))}</h4>
+              <h4>${esc(t('filter_price').replace('FCFA', activeCurrency() === 'XOF' ? 'FCFA' : activeCurrency()))}</h4>
               <form id="price-filter-form">
                 <div class="price-inputs">
-                  <input type="number" id="min-price-input" placeholder="Min" value="${esc(minPrice)}" min="0" />
-                  <input type="number" id="max-price-input" placeholder="Max" value="${esc(maxPrice)}" min="0" />
+                  <input type="number" id="min-price-input" placeholder="Min" value="${esc(minPrice ? Math.round(convertFromXof(minPrice) * 100) / 100 : '')}" min="0" step="any" />
+                  <input type="number" id="max-price-input" placeholder="Max" value="${esc(maxPrice ? Math.round(convertFromXof(maxPrice) * 100) / 100 : '')}" min="0" step="any" />
                 </div>
                 <button type="submit" class="btn btn-navy btn-sm btn-block" style="margin-top:10px;">Appliquer</button>
               </form>
@@ -1095,8 +1163,8 @@
       const next = new URLSearchParams(window.location.search);
       const min = document.getElementById('min-price-input').value.trim();
       const max = document.getElementById('max-price-input').value.trim();
-      if (min) next.set('minPrice', min); else next.delete('minPrice');
-      if (max) next.set('maxPrice', max); else next.delete('maxPrice');
+      if (min) next.set('minPrice', String(Math.max(0, Math.round(convertToXof(min))))); else next.delete('minPrice');
+      if (max) next.set('maxPrice', String(Math.max(0, Math.round(convertToXof(max))))); else next.delete('maxPrice');
       navigate(`/shop${next.toString() ? '?' + next.toString() : ''}`);
     });
   }
@@ -1210,7 +1278,7 @@
 
             <div class="detail-assurance">
               <div>${ic('truck', 16, 1.8)}<span><strong>${esc(t('trust_1_t'))}</strong> — ${esc(t('trust_1_s'))}</span></div>
-              <div>${ic('smartphone', 16, 1.8)}<span>${esc(methodsForCountry().map(methodLabel).join(' · ') || t('payment_section'))} · FCFA (XOF)</span></div>
+              <div>${ic('smartphone', 16, 1.8)}<span>${esc(methodsForCountry().map(methodLabel).join(' · ') || t('payment_section'))} · ${esc(currencyChipLabel())}</span></div>
               ${payStrip()}
               <div>${ic('shield', 16, 1.8)}<span>${esc(t('trust_4_t'))} — ${esc(t('trust_4_s'))}</span></div>
             </div>
@@ -1740,6 +1808,7 @@
     state.collections = data.collections || [];
     state.zones = data.delivery_zones || [];
     state.methods = data.payment_methods || [];
+    state.rates = data.rates || {};
     const available = storefrontCountries();
     if (!available.some((c) => c.code === state.country)) {
       let active = [];

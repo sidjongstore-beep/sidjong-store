@@ -8,6 +8,7 @@ const { URL } = require('node:url');
 
 const { db, initDatabase, slugify, NOW } = require('./src/db');
 const { COUNTRY_CODES, capitalOf } = require('./src/countries');
+const { getExchangeRates } = require('./src/rates');
 const {
   SESSION_TTL_MS,
   hashPassword,
@@ -491,6 +492,7 @@ async function handler(req, res) {
         delivery_zones: zones,
         payment_methods: await getPaymentMethods(true),
         collections: await getCollections(true),
+        rates: await getExchangeRates(),
       });
     }
 
