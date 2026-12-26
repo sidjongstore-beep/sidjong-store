@@ -93,6 +93,7 @@ const SCHEMA = `
       customer_name TEXT NOT NULL,
       customer_phone TEXT NOT NULL,
       customer_email TEXT DEFAULT '',
+      lang TEXT NOT NULL DEFAULT 'fr',
       zone_id INTEGER DEFAULT NULL,
       zone_name TEXT DEFAULT '',
       address TEXT NOT NULL,
@@ -327,6 +328,16 @@ async function addSpecLanguages() {
   });
 }
 
+// Customer language saved with each order, so later status emails match it
+async function addOrderLanguage() {
+  const done = await db.prepare("SELECT 1 AS ok FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'orders' AND column_name = 'lang'").get();
+  if (done) return;
+  await db.tx(async (t) => {
+    await t.exec('SELECT pg_advisory_xact_lock(727001)');
+    await t.exec("ALTER TABLE orders ADD COLUMN IF NOT EXISTS lang TEXT NOT NULL DEFAULT 'fr'");
+  });
+}
+
 let ready;
 
 // Creates the tables and starting data the first time the store runs
@@ -348,6 +359,7 @@ function initDatabase() {
     await addCollections();
     await addMarkets();
     await addSpecLanguages();
+    await addOrderLanguage();
     await applyNewCategories();
     await replacePlaceholderSettings();
   })().catch((err) => {

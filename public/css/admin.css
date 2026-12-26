@@ -213,6 +213,7 @@ td .expiry-pill { margin-top: 4px; }
 
 /* Forms */
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.settings-note { margin: 0 0 16px; font-size: .84rem; line-height: 1.5; color: var(--muted); }
 .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; min-width: 0; }
 .field.full { grid-column: 1 / -1; }
 .field label { font-size: .8rem; font-weight: 700; color: var(--ink-soft); }

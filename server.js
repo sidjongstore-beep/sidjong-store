@@ -22,6 +22,7 @@ const {
   saveBase64DataUrl,
   parseMultipartSingleFile,
 } = require('./src/upload');
+const { notifyOrderByEmail, notifyCustomerReceipt, notifyOrderStatus, notifyPaymentConfirmed } = require('./src/email');
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -271,6 +272,7 @@ function formatOrder(row) {
     customer_name: row.customer_name,
     customer_phone: row.customer_phone,
     customer_email: row.customer_email || '',
+    lang: row.lang || 'fr',
     zone_id: row.zone_id,
     zone_name: row.zone_name || '',
     address: row.address,
@@ -560,6 +562,7 @@ async function handler(req, res) {
       const paymentMethod = String(body.payment_method || 'cod').trim();
       const paymentRef = String(body.payment_ref || '').trim();
       const zoneId = Number(body.zone_id || 0);
+      const lang = ['fr', 'es', 'en'].includes(body.lang) ? body.lang : 'fr';
       const rawItems = Array.isArray(body.items) ? body.items : [];
 
       if (!customerName || customerName.length < 2) return sendError(res, 400, 'Customer name is required');
@@ -645,11 +648,11 @@ async function handler(req, res) {
         const info = await t
           .prepare(`
             INSERT INTO orders (
-              order_number, customer_name, customer_phone, customer_email,
+              order_number, customer_name, customer_phone, customer_email, lang,
               zone_id, zone_name, address, city, notes,
               payment_method, payment_status, payment_ref, order_status,
               subtotal_xof, delivery_fee_xof, total_xof, items_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, 'pending', ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, 'pending', ?, ?, ?, ?)
             RETURNING id
           `)
           .run(
@@ -657,6 +660,7 @@ async function handler(req, res) {
             customerName,
             customerPhone,
             customerEmail,
+            lang,
             zone.id,
             zone.name,
             address,
@@ -677,6 +681,10 @@ async function handler(req, res) {
       }
 
       const settings = await getSettingsMap();
+      await Promise.all([
+        notifyOrderByEmail(orderResult, settings),
+        notifyCustomerReceipt(orderResult, settings, lang),
+      ]);
       return sendJson(res, 201, {
         order: orderResult,
         payment_info: {
@@ -1204,7 +1212,19 @@ async function handler(req, res) {
       }
 
       const updated = await db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
-      return sendJson(res, 200, { order: formatOrder(updated) });
+      const orderResult = formatOrder(updated);
+      const statusChanged = nextStatus !== existing.order_status;
+      const paymentConfirmed = nextPayStatus === 'paid' && nextPayStatus !== existing.payment_status;
+      let customerNotified = false;
+      if (statusChanged || paymentConfirmed) {
+        const settings = await getSettingsMap();
+        const results = await Promise.all([
+          statusChanged ? notifyOrderStatus(orderResult, settings, existing.order_status) : null,
+          paymentConfirmed ? notifyPaymentConfirmed(orderResult, settings) : null,
+        ]);
+        customerNotified = results.some((r) => r && r.sent);
+      }
+      return sendJson(res, 200, { order: orderResult, customer_notified: customerNotified });
     }
 
     // Admin delivery zones CRUD
@@ -1378,7 +1398,10 @@ async function handler(req, res) {
     if (pathname === '/api/admin/settings' && method === 'GET') {
       const admin = await requireAdmin(req, res);
       if (!admin) return;
-      return sendJson(res, 200, { settings: await getSettingsMap() });
+      return sendJson(res, 200, {
+        settings: await getSettingsMap(),
+        email_notifications_ready: Boolean(String(process.env.RESEND_API_KEY || '').trim()),
+      });
     }
 
     if (pathname === '/api/admin/settings' && method === 'PUT') {
