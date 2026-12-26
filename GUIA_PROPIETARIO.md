@@ -88,6 +88,7 @@ Productos, pedidos y ajustes no se borran.
 - Cada pedido nuevo aparece arriba de **Mensajes** en el bloque **Pedidos por validar**, con el cliente, la entrega, los artículos y el total.
 - Pulsa **Validar** para confirmarlo: el pedido pasa a **Confirmado** en `Pedidos` y desaparece de la lista de validar. Con **Detalle** puedes cambiar el pago, la referencia o escribir al cliente por WhatsApp.
 - La campana de arriba muestra la suma de mensajes de contacto sin leer y pedidos pendientes de validar. El panel se actualiza solo cada 20 segundos y avisa con un mensaje cuando entra un pedido nuevo.
+- **Aviso por email:** cada pedido nuevo se envía también por correo al email indicado en **Ajustes y seguridad → Email para avisos de pedidos** (si lo dejas vacío se usa el email de contacto). El correo incluye cliente, entrega, productos y total, y puedes responderlo para escribir al cliente si dejó su email. El envío necesita la variable `RESEND_API_KEY` del proyecto; mientras no esté configurada, **Ajustes** lo indica y los pedidos siguen funcionando igual.
 
 ### 🚚 Configurar zonas y tarifas de envío (`Zonas de envío`)
 Puedes añadir, modificar o eliminar zonas (Dakar Centre, Almadies, Banlieue/Rufisque, Thiès/Mbour/Saly, otras regiones), su coste en **FCFA**, el umbral de **envío gratuito** y el plazo estimado.

@@ -22,6 +22,7 @@ const {
   saveBase64DataUrl,
   parseMultipartSingleFile,
 } = require('./src/upload');
+const { notifyOrderByEmail } = require('./src/email');
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -677,6 +678,7 @@ async function handler(req, res) {
       }
 
       const settings = await getSettingsMap();
+      await notifyOrderByEmail(orderResult, settings);
       return sendJson(res, 201, {
         order: orderResult,
         payment_info: {
@@ -1378,7 +1380,10 @@ async function handler(req, res) {
     if (pathname === '/api/admin/settings' && method === 'GET') {
       const admin = await requireAdmin(req, res);
       if (!admin) return;
-      return sendJson(res, 200, { settings: await getSettingsMap() });
+      return sendJson(res, 200, {
+        settings: await getSettingsMap(),
+        email_notifications_ready: Boolean(String(process.env.RESEND_API_KEY || '').trim()),
+      });
     }
 
     if (pathname === '/api/admin/settings' && method === 'PUT') {

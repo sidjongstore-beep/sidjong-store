@@ -1331,6 +1331,11 @@
           <h3>Datos de la tienda, pagos móviles y banner principal</h3>
           <button type="submit" class="btn btn-primary">Guardar ajustes</button>
         </div>
+        <p class="settings-note">${
+          data.email_notifications_ready
+            ? 'Avisos de pedidos por email: activos. Cada pedido nuevo se envía al correo indicado abajo.'
+            : 'Avisos de pedidos por email: pendientes de activar. El correo de destino se guarda aquí, pero el envío necesita configurarse en las variables del proyecto (RESEND_API_KEY).'
+        }</p>
         <div class="form-grid">
           <div class="field"><label>Número WhatsApp (solo dígitos, con 221)</label><input name="whatsapp_number" value="${esc(s.whatsapp_number || '')}" placeholder="221770000000" /></div>
           <div class="field"><label>Teléfono visible</label><input name="phone_display" value="${esc(s.phone_display || '')}" placeholder="+221 77 000 00 00" /></div>
@@ -1352,6 +1357,7 @@
           <div class="field full"><label>Dirección (EN)</label><input name="address_en" value="${esc(s.address_en || '')}" /></div>
           <div class="field full"><label>Horario (EN)</label><input name="hours_en" value="${esc(s.hours_en || '')}" /></div>
           <div class="field"><label>Email de contacto</label><input name="email" value="${esc(s.email || '')}" /></div>
+          <div class="field"><label>Email para avisos de pedidos</label><input name="order_email" type="email" value="${esc(s.order_email || '')}" placeholder="${esc(s.email || 'contacto@sidjong.sn')}" /></div>
           <div class="field"><label>Horario (FR)</label><input name="hours_fr" value="${esc(s.hours_fr || '')}" /></div>
           <div class="field"><label>Número Wave Senegal</label><input name="wave_number" value="${esc(s.wave_number || '')}" /></div>
           <div class="field"><label>Titular cuenta Wave</label><input name="wave_name" value="${esc(s.wave_name || '')}" /></div>
