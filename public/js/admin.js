@@ -1333,8 +1333,8 @@
         </div>
         <p class="settings-note">${
           data.email_notifications_ready
-            ? 'Avisos de pedidos por email: activos. Cada pedido nuevo se envía al correo indicado abajo.'
-            : 'Avisos de pedidos por email: pendientes de activar. El correo de destino se guarda aquí, pero el envío necesita configurarse en las variables del proyecto (RESEND_API_KEY).'
+            ? 'Avisos de pedidos por email: activos. Cada pedido nuevo se envía al correo indicado abajo y el cliente recibe su recibo si dejó su email.'
+            : 'Avisos de pedidos por email: pendientes de activar. El correo de destino se guarda aquí; con el envío activo, el cliente también recibe su recibo si dejó su email (necesita RESEND_API_KEY en las variables del proyecto).'
         }</p>
         <div class="form-grid">
           <div class="field"><label>Número WhatsApp (solo dígitos, con 221)</label><input name="whatsapp_number" value="${esc(s.whatsapp_number || '')}" placeholder="221770000000" /></div>

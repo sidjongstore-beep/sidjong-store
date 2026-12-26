@@ -1,12 +1,13 @@
 'use strict';
 
-// Order alerts for the shop owner, sent through Resend's HTTP API so the
-// project keeps `pg` as its only dependency.
+// Order emails, sent through Resend's HTTP API so the project keeps `pg` as
+// its only dependency: an alert to the shop owner and a receipt to the customer.
 const RESEND_ENDPOINT = 'https://api.resend.com/emails';
 const SEND_TIMEOUT_MS = 6000;
 const DEFAULT_FROM = 'SIDJONG <onboarding@resend.dev>';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PAYMENT_LABELS = { wave: 'Wave', orange_money: 'Orange Money', cod: 'Pago contra entrega' };
+const LANGS = new Set(['fr', 'es', 'en']);
 
 let warnedMissingKey = false;
 
@@ -25,6 +26,12 @@ function formatXof(amount) {
   return `${new Intl.NumberFormat('fr-FR').format(n).replace(/[\u202f\u00a0]/g, ' ')} FCFA`;
 }
 
+function formatMoney(amount, lang, currency) {
+  const n = Number(amount) || 0;
+  const locale = lang === 'en' ? 'en-US' : 'fr-FR';
+  return `${new Intl.NumberFormat(locale).format(n).replace(/[\u202f\u00a0]/g, ' ')} ${currency}`;
+}
+
 function formatExpiry(iso) {
   const date = new Date(iso);
   if (!Number.isFinite(date.getTime())) return '';
@@ -36,6 +43,55 @@ function formatExpiry(iso) {
     minute: '2-digit',
   });
 }
+
+function formatOrderDate(createdAt, lang) {
+  const raw = String(createdAt || '').trim();
+  if (!raw) return '';
+  const iso = raw.includes('T') ? raw : `${raw.replace(' ', 'T')}Z`;
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return '';
+  return date.toLocaleDateString(lang === 'en' ? 'en-GB' : lang === 'es' ? 'es-ES' : 'fr-FR', {
+    timeZone: 'Africa/Dakar',
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+function resendApiKey() {
+  const key = String(process.env.RESEND_API_KEY || '').trim();
+  if (!key && !warnedMissingKey) {
+    warnedMissingKey = true;
+    console.warn('[SIDJONG email] RESEND_API_KEY is not set: order emails are off.');
+  }
+  return key;
+}
+
+async function sendResendEmail(payload) {
+  try {
+    const response = await fetch(RESEND_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${resendApiKey()}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      const detail = (await response.text().catch(() => '')).slice(0, 300);
+      console.error(`[SIDJONG email] Resend answered ${response.status}: ${detail}`);
+      return { sent: false, reason: 'provider_error' };
+    }
+    const data = await response.json().catch(() => ({}));
+    return { sent: true, id: data.id || null };
+  } catch (err) {
+    console.error('[SIDJONG email] Could not send email:', err.message);
+    return { sent: false, reason: 'network_error' };
+  }
+}
+
+// ─── Owner alert ────────────────────────────────────────────────
 
 function orderEmailRecipient(settings) {
   return String(settings.order_email || process.env.ORDER_NOTIFICATION_EMAIL || settings.email || '').trim();
@@ -159,14 +215,8 @@ function buildOrderEmail(order, settings) {
 }
 
 async function notifyOrderByEmail(order, settings) {
-  const apiKey = String(process.env.RESEND_API_KEY || '').trim();
-  if (!apiKey) {
-    if (!warnedMissingKey) {
-      warnedMissingKey = true;
-      console.warn('[SIDJONG email] RESEND_API_KEY is not set: order email alerts are off.');
-    }
-    return { sent: false, reason: 'not_configured' };
-  }
+  const apiKey = resendApiKey();
+  if (!apiKey) return { sent: false, reason: 'not_configured' };
 
   const to = orderEmailRecipient(settings || {});
   if (!EMAIL_RE.test(to)) {
@@ -185,28 +235,277 @@ async function notifyOrderByEmail(order, settings) {
   if (order.customer_email && EMAIL_RE.test(order.customer_email)) {
     payload.reply_to = order.customer_email;
   }
-
-  try {
-    const response = await fetch(RESEND_ENDPOINT, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
-    });
-    if (!response.ok) {
-      const detail = (await response.text().catch(() => '')).slice(0, 300);
-      console.error(`[SIDJONG email] Resend answered ${response.status}: ${detail}`);
-      return { sent: false, reason: 'provider_error' };
-    }
-    const data = await response.json().catch(() => ({}));
-    return { sent: true, id: data.id || null };
-  } catch (err) {
-    console.error('[SIDJONG email] Could not send order alert:', err.message);
-    return { sent: false, reason: 'network_error' };
-  }
+  return sendResendEmail(payload);
 }
 
-module.exports = { notifyOrderByEmail, buildOrderEmail, orderEmailRecipient };
+// ─── Customer receipt (FR / ES / EN) ────────────────────────────
+
+const RECEIPT_COPY = {
+  fr: {
+    heading: 'Merci pour votre commande !',
+    intro: 'Nous avons bien reçu votre commande et nous la validons. Nous vous contacterons pour la confirmer.',
+    status: 'En attente de confirmation',
+    order: 'Commande',
+    date: 'Date',
+    items: 'Articles',
+    subtotal: 'Sous-total',
+    shipping: 'Livraison',
+    total: 'Total',
+    deliverTo: 'Livraison à',
+    payment: 'Paiement',
+    notes: 'Notes',
+    paymentTitle: 'Comment payer',
+    paymentRef: (ref) => `Référence indiquée : ${ref}`,
+    methods: { wave: 'Wave', orange_money: 'Orange Money', cod: 'Paiement à la livraison' },
+    pay: {
+      wave: (o, s, total) =>
+        `Envoyez ${total} au ${s.wave_number || s.phone_display || ''} (${s.wave_name || s.store_name || 'SIDJONG'}) par Wave en indiquant la référence ${o.order_number}.`,
+      orange_money: (o, s, total) =>
+        `Envoyez ${total} au ${s.orange_money_number || s.phone_display || ''} par Orange Money (code ${s.orange_money_code || '#144*391#'}) en indiquant la référence ${o.order_number}.`,
+      cod: (_o, _s, total) => `Préparez ${total} en espèces pour le livreur.`,
+    },
+    footer: (s) => {
+      const phone = s.phone_display || s.whatsapp_number || '';
+      const email = s.email || '';
+      return `Une question ? Écrivez-nous sur WhatsApp au ${phone}${email ? ` ou à ${email}` : ''}.`;
+    },
+    subject: (number, store) => `Reçu de votre commande ${number} — ${store}`,
+  },
+  es: {
+    heading: '¡Gracias por tu pedido!',
+    intro: 'Hemos recibido tu pedido y lo estamos validando. Te contactaremos para confirmarlo.',
+    status: 'Pendiente de confirmación',
+    order: 'Pedido',
+    date: 'Fecha',
+    items: 'Artículos',
+    subtotal: 'Subtotal',
+    shipping: 'Envío',
+    total: 'Total',
+    deliverTo: 'Entrega',
+    payment: 'Pago',
+    notes: 'Notas',
+    paymentTitle: 'Cómo pagar',
+    paymentRef: (ref) => `Referencia indicada: ${ref}`,
+    methods: { wave: 'Wave', orange_money: 'Orange Money', cod: 'Pago contra entrega' },
+    pay: {
+      wave: (o, s, total) =>
+        `Envía ${total} al ${s.wave_number || s.phone_display || ''} (${s.wave_name || s.store_name || 'SIDJONG'}) por Wave indicando la referencia ${o.order_number}.`,
+      orange_money: (o, s, total) =>
+        `Envía ${total} al ${s.orange_money_number || s.phone_display || ''} por Orange Money (código ${s.orange_money_code || '#144*391#'}) indicando la referencia ${o.order_number}.`,
+      cod: (_o, _s, total) => `Ten listo ${total} en efectivo para el repartidor.`,
+    },
+    footer: (s) => {
+      const phone = s.phone_display || s.whatsapp_number || '';
+      const email = s.email || '';
+      return `¿Alguna duda? Escríbenos por WhatsApp al ${phone}${email ? ` o a ${email}` : ''}.`;
+    },
+    subject: (number, store) => `Recibo de tu pedido ${number} — ${store}`,
+  },
+  en: {
+    heading: 'Thank you for your order!',
+    intro: 'We have received your order and are reviewing it. We will contact you to confirm.',
+    status: 'Awaiting confirmation',
+    order: 'Order',
+    date: 'Date',
+    items: 'Items',
+    subtotal: 'Subtotal',
+    shipping: 'Delivery',
+    total: 'Total',
+    deliverTo: 'Deliver to',
+    payment: 'Payment',
+    notes: 'Notes',
+    paymentTitle: 'How to pay',
+    paymentRef: (ref) => `Reference provided: ${ref}`,
+    methods: { wave: 'Wave', orange_money: 'Orange Money', cod: 'Cash on delivery' },
+    pay: {
+      wave: (o, s, total) =>
+        `Send ${total} to ${s.wave_number || s.phone_display || ''} (${s.wave_name || s.store_name || 'SIDJONG'}) via Wave with reference ${o.order_number}.`,
+      orange_money: (o, s, total) =>
+        `Send ${total} to ${s.orange_money_number || s.phone_display || ''} via Orange Money (code ${s.orange_money_code || '#144*391#'}) with reference ${o.order_number}.`,
+      cod: (_o, _s, total) => `Please have ${total} in cash ready for the courier.`,
+    },
+    footer: (s) => {
+      const phone = s.phone_display || s.whatsapp_number || '';
+      const email = s.email || '';
+      return `Questions? Message us on WhatsApp at ${phone}${email ? ` or email ${email}` : ''}.`;
+    },
+    subject: (number, store) => `Your order ${number} receipt — ${store}`,
+  },
+};
+
+function itemNameForLang(item, lang) {
+  if (lang === 'es') return item.name_es || item.name;
+  if (lang === 'en') return item.name_en || item.name;
+  return item.name;
+}
+
+function buildCustomerReceiptEmail(order, settings, langInput) {
+  const lang = LANGS.has(langInput) ? langInput : 'fr';
+  const copy = RECEIPT_COPY[lang];
+  const store = settings.store_name || 'SIDJONG';
+  const currency = settings.currency || 'FCFA';
+  const money = (v) => formatMoney(v, lang, currency);
+  const items = Array.isArray(order.items) ? order.items : [];
+  const method = copy.methods[order.payment_method] || order.payment_method || '';
+  const date = formatOrderDate(order.created_at, lang);
+  const delivery = [order.address, order.city, order.zone_name].filter(Boolean).join(', ');
+  const payLine = copy.pay[order.payment_method]
+    ? copy.pay[order.payment_method](order, settings, money(order.total_xof))
+    : '';
+  const paymentRefLine = order.payment_ref ? copy.paymentRef(order.payment_ref) : '';
+  const footer = copy.footer(settings);
+
+  const subject = copy.subject(order.order_number, store).replace(/[\r\n]+/g, ' ').slice(0, 180);
+
+  const rows = [
+    [copy.order, order.order_number],
+    date ? [copy.date, date] : null,
+    [copy.status, copy.status],
+    [copy.deliverTo, delivery || '—'],
+    [copy.payment, method],
+    order.notes ? [copy.notes, order.notes] : null,
+  ].filter(Boolean);
+
+  const itemsText = items
+    .map((it) => {
+      const name = itemNameForLang(it, lang);
+      return `${it.qty} × ${name} — ${money(Number(it.price_xof) * Number(it.qty))}`;
+    })
+    .join('\n');
+
+  const text = [
+    `${store} — ${copy.heading}`,
+    '',
+    copy.intro,
+    '',
+    ...rows.map(([label, value]) => `${label}: ${value}`),
+    '',
+    `${copy.items}:`,
+    itemsText,
+    '',
+    `${copy.subtotal}: ${money(order.subtotal_xof)}`,
+    `${copy.shipping}: ${money(order.delivery_fee_xof)}`,
+    `${copy.total}: ${money(order.total_xof)}`,
+    payLine ? `\n${copy.paymentTitle}:\n${payLine}` : '',
+    paymentRefLine ? paymentRefLine : '',
+    '',
+    footer,
+  ]
+    .filter((line) => line !== '')
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n');
+
+  const rowsHtml = rows
+    .map(
+      ([label, value]) => `
+        <tr>
+          <td style="padding:6px 16px 6px 0;color:#56635f;font-size:13px;white-space:nowrap;vertical-align:top">${escapeHtml(label)}</td>
+          <td style="padding:6px 0;color:#16201f;font-size:14px;line-height:1.5">${escapeHtml(value)}</td>
+        </tr>`
+    )
+    .join('');
+
+  const itemsHtml = items
+    .map(
+      (it) => `
+        <tr>
+          <td style="padding:6px 16px 6px 0;color:#16201f;font-size:14px">${escapeHtml(it.qty)} × ${escapeHtml(itemNameForLang(it, lang))}</td>
+          <td style="padding:6px 0;color:#16201f;font-size:14px;text-align:right;white-space:nowrap">${escapeHtml(money(Number(it.price_xof) * Number(it.qty)))}</td>
+        </tr>`
+    )
+    .join('');
+
+  const payHtml = payLine
+    ? `
+      <tr>
+        <td style="padding:4px 24px 18px">
+          <div style="padding:14px 16px;background:#eef1ee;border-radius:12px">
+            <div style="font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#56635f;padding-bottom:4px">${escapeHtml(copy.paymentTitle)}</div>
+            <div style="color:#16201f;font-size:14px;line-height:1.55">${escapeHtml(payLine)}</div>
+            ${paymentRefLine ? `<div style="margin-top:6px;color:#56635f;font-size:13px">${escapeHtml(paymentRefLine)}</div>` : ''}
+          </div>
+        </td>
+      </tr>`
+    : '';
+
+  const html = `<!DOCTYPE html>
+<html lang="${lang}">
+  <body style="margin:0;padding:24px 12px;background:#eef1ee;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:18px;overflow:hidden">
+      <tr>
+        <td style="padding:22px 24px;background:#12393a;color:#ffffff">
+          <div style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;opacity:.75">${escapeHtml(store)}</div>
+          <div style="margin-top:6px;font-size:21px;font-weight:600">${escapeHtml(copy.heading)}</div>
+          <div style="margin-top:4px;font-size:14px;opacity:.85">${escapeHtml(order.order_number)}</div>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:20px 24px 6px;color:#16201f;font-size:14px;line-height:1.55">${escapeHtml(copy.intro)}</td>
+      </tr>
+      <tr>
+        <td style="padding:6px 24px 4px">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rowsHtml}</table>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:10px 24px 4px">
+          <div style="font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#56635f;padding-bottom:4px">${escapeHtml(copy.items)}</div>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${itemsHtml}</table>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:12px 24px 18px">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #dce8e5">
+            <tr>
+              <td style="padding:10px 0 4px;color:#56635f;font-size:13px">${escapeHtml(copy.subtotal)}</td>
+              <td style="padding:10px 0 4px;color:#16201f;font-size:14px;text-align:right">${escapeHtml(money(order.subtotal_xof))}</td>
+            </tr>
+            <tr>
+              <td style="padding:4px 0;color:#56635f;font-size:13px">${escapeHtml(copy.shipping)}</td>
+              <td style="padding:4px 0;color:#16201f;font-size:14px;text-align:right">${escapeHtml(money(order.delivery_fee_xof))}</td>
+            </tr>
+            <tr>
+              <td style="padding:8px 0 0;border-top:1px solid #dce8e5;color:#12393a;font-size:15px;font-weight:600">${escapeHtml(copy.total)}</td>
+              <td style="padding:8px 0 0;border-top:1px solid #dce8e5;color:#12393a;font-size:15px;font-weight:600;text-align:right">${escapeHtml(money(order.total_xof))}</td>
+            </tr>
+          </table>
+        </td>
+      </tr>${payHtml}
+      <tr>
+        <td style="padding:14px 24px;background:#eef1ee;color:#56635f;font-size:13px;line-height:1.5">${escapeHtml(footer)}</td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+
+  return { subject, html, text };
+}
+
+async function notifyCustomerReceipt(order, settings, lang) {
+  const recipient = String(order.customer_email || '').trim();
+  if (!EMAIL_RE.test(recipient)) return { sent: false, reason: 'no_customer_email' };
+
+  const apiKey = resendApiKey();
+  if (!apiKey) return { sent: false, reason: 'not_configured' };
+
+  const store = settings || {};
+  const { subject, html, text } = buildCustomerReceiptEmail(order, store, lang);
+  const payload = {
+    from: String(process.env.RESEND_FROM || DEFAULT_FROM).trim(),
+    to: [recipient],
+    subject,
+    html,
+    text,
+  };
+  const replyTo = String(store.email || '').trim();
+  if (EMAIL_RE.test(replyTo)) payload.reply_to = replyTo;
+  return sendResendEmail(payload);
+}
+
+module.exports = {
+  notifyOrderByEmail,
+  notifyCustomerReceipt,
+  buildOrderEmail,
+  buildCustomerReceiptEmail,
+  orderEmailRecipient,
+};

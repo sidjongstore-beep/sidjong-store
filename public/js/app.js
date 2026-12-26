@@ -1303,6 +1303,7 @@
             notes: document.getElementById('co-notes').value.trim(),
             payment_method: root.querySelector('input[name="payment_method"]:checked')?.value || 'cod',
             payment_ref: document.getElementById('co-pay-ref').value.trim(),
+            lang: state.lang,
             items: state.cart.map((i) => ({ product_id: i.product_id, qty: i.qty })),
           }),
         });

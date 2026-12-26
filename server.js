@@ -22,7 +22,7 @@ const {
   saveBase64DataUrl,
   parseMultipartSingleFile,
 } = require('./src/upload');
-const { notifyOrderByEmail } = require('./src/email');
+const { notifyOrderByEmail, notifyCustomerReceipt } = require('./src/email');
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -561,6 +561,7 @@ async function handler(req, res) {
       const paymentMethod = String(body.payment_method || 'cod').trim();
       const paymentRef = String(body.payment_ref || '').trim();
       const zoneId = Number(body.zone_id || 0);
+      const lang = ['fr', 'es', 'en'].includes(body.lang) ? body.lang : 'fr';
       const rawItems = Array.isArray(body.items) ? body.items : [];
 
       if (!customerName || customerName.length < 2) return sendError(res, 400, 'Customer name is required');
@@ -678,7 +679,10 @@ async function handler(req, res) {
       }
 
       const settings = await getSettingsMap();
-      await notifyOrderByEmail(orderResult, settings);
+      await Promise.all([
+        notifyOrderByEmail(orderResult, settings),
+        notifyCustomerReceipt(orderResult, settings, lang),
+      ]);
       return sendJson(res, 201, {
         order: orderResult,
         payment_info: {
