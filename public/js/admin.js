@@ -78,7 +78,6 @@
     state.user = user;
     document.getElementById('admin-user-pill').textContent = user.username.charAt(0).toUpperCase();
     document.getElementById('admin-user-pill').title = user.username;
-    api('/api/admin/dashboard').then((d) => setBadges(d.stats)).catch(() => {});
     document.getElementById('login-screen').classList.add('hide');
     document.getElementById('admin-shell').classList.remove('hide');
     switchTab(state.tab);
@@ -177,6 +176,9 @@
   // ─── 1. Dashboard ────────────────────────────────────────────
   async function renderDashboard() {
     const content = document.getElementById('admin-content');
+    if (!content.childElementCount) {
+      content.innerHTML = '<div class="panel"><p class="card-empty">Cargando resumen…</p></div>';
+    }
     const data = await api('/api/admin/dashboard');
     const s = data.stats;
     setBadges(s);
