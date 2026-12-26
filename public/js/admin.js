@@ -11,6 +11,7 @@
     products: [],
     orders: [],
     zones: [],
+    paymentMethods: [],
     messages: [],
     pendingOrders: [],
     knownPendingIds: null,
@@ -128,7 +129,7 @@
     products: 'Gestión de productos',
     categories: 'Categorías y subcategorías',
     orders: 'Pedidos de clientes',
-    zones: 'Zonas y costes de envío (Senegal)',
+    zones: 'Zonas de envío y métodos de pago',
     messages: 'Mensajes y pedidos por validar',
     settings: 'Ajustes y seguridad',
   };
@@ -155,6 +156,31 @@
     cod: 'Contra entrega',
   };
 
+  const ADMIN_COUNTRIES = Array.isArray(window.SIDJONG_COUNTRIES) ? window.SIDJONG_COUNTRIES : [];
+  const adminRegionNames = (() => {
+    try { return new Intl.DisplayNames(['es'], { type: 'region' }); } catch { return null; }
+  })();
+  const adminCountryName = (code) => {
+    try { return adminRegionNames?.of(code) || code; } catch { return code; }
+  };
+  const adminFlag = (code, cls = 'flag') =>
+    `<img class="${cls}" src="/flags/${String(code || 'sn').toLowerCase()}.svg" alt="" width="20" height="15" loading="lazy" />`;
+  const adminInitials = (text) => String(text || '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join('');
+  const sortedCountries = () =>
+    ADMIN_COUNTRIES.map((c) => ({ code: c.code, name: adminCountryName(c.code) })).sort((a, b) => a.name.localeCompare(b.name, 'es'));
+
+  async function loadPaymentMethods() {
+    const data = await api('/api/admin/payments');
+    state.paymentMethods = data.payment_methods || [];
+    return state.paymentMethods;
+  }
+
+  // Live name from the payment methods list, then the name saved with the order, then old defaults
+  function payName(code, fallbackName = '') {
+    const live = state.paymentMethods.find((m) => m.code === code);
+    return (live && (live.name_es || live.name)) || fallbackName || PAY_METHOD_LABELS[code] || code;
+  }
+
   async function switchTab(tab) {
     state.tab = tab;
     document.getElementById('topbar-title').textContent = TAB_TITLES[tab] || 'SIDJONG';
@@ -163,6 +189,7 @@
       b.classList.toggle('active', b.dataset.tab === tab)
     );
     document.getElementById('admin-sidebar').classList.remove('open');
+    if (['dashboard', 'orders', 'messages', 'zones'].includes(tab)) await loadPaymentMethods().catch(() => {});
 
     if (tab === 'dashboard') await renderDashboard();
     else if (tab === 'products') await renderProducts();
@@ -224,7 +251,7 @@
     const paidTotal = paid.reduce((sum, [, n]) => sum + n, 0);
     const payTiles = paidTotal
       ? `<div class="pay-map">${paid
-          .map(([method, n], i) => `<div class="tile ${['dark', 'mid', 'lime'][i]}"><b>${Math.round((n / paidTotal) * 100)}%</b><span>${PAY_METHOD_LABELS[method]}</span></div>`)
+          .map(([method, n], i) => `<div class="tile ${['dark', 'mid', 'lime'][i]}"><b>${Math.round((n / paidTotal) * 100)}%</b><span>${esc(payName(method))}</span></div>`)
           .join('')}</div>`
       : '<p class="card-empty">Sin pedidos todavía.</p>';
 
@@ -237,7 +264,7 @@
             <span class="when">${esc((o.created_at || '').slice(11, 16))}<small>${esc((o.created_at || '').slice(8, 10))}/${esc((o.created_at || '').slice(5, 7))}</small></span>
             <span class="avatar">${esc(initials)}</span>
             <strong>${esc(o.customer_name)}</strong>
-            <span class="extra">${esc(PAY_METHOD_LABELS[o.payment_method] || o.payment_method)}</span>
+            <span class="extra">${esc(payName(o.payment_method, o.payment_method_name))}</span>
             <span class="extra">${esc(o.zone_name)}</span>
             <span class="amount">${esc(fcfa(o.total_xof))}<span class="pill ${cls}">${esc(lbl)}</span></span>
           </li>`;
@@ -957,7 +984,7 @@
                         <td><strong>${esc(o.order_number)}</strong><br><small style="color:var(--muted);">${esc((o.created_at || '').slice(0, 16))}</small></td>
                         <td><strong>${esc(o.customer_name)}</strong><br><small style="color:var(--muted);">${esc(o.customer_phone)}</small></td>
                         <td>${esc(o.zone_name)}<br><small style="color:var(--muted);">${esc(o.address)}</small></td>
-                        <td>${esc(PAY_METHOD_LABELS[o.payment_method] || o.payment_method)}<br><span class="pill ${pCls}" style="margin-top:4px;">${pLbl}</span></td>
+                        <td>${esc(payName(o.payment_method, o.payment_method_name))}<br><span class="pill ${pCls}" style="margin-top:4px;">${pLbl}</span></td>
                         <td><strong>${esc(fcfa(o.total_xof))}</strong></td>
                         <td><span class="pill ${sCls}">${sLbl}</span>${o.expires_at ? `<br>${expiryPill(o.expires_at)}` : ''}</td>
                         <td><button type="button" class="btn btn-navy btn-sm" data-view-order="${o.id}">Gestionar</button></td>
@@ -996,7 +1023,7 @@
           <strong>Cliente:</strong> ${esc(o.customer_name)} · ${esc(o.customer_phone)} ${o.customer_email ? `· ${esc(o.customer_email)}` : ''}<br>
           <strong>Entrega:</strong> ${esc(o.zone_name)} — ${esc(o.address)} (${esc(o.city)})<br>
           ${o.notes ? `<strong>Notas:</strong> ${esc(o.notes)}<br>` : ''}
-          <strong>Método:</strong> ${esc(PAY_METHOD_LABELS[o.payment_method] || o.payment_method)}
+          <strong>Método:</strong> ${esc(payName(o.payment_method, o.payment_method_name))}${o.country_code ? ` · ${adminFlag(o.country_code)} ${esc(adminCountryName(o.country_code))}` : ''}
         </div>
 
         <div>
@@ -1021,7 +1048,7 @@
             </select>
           </div>
           <div class="field full">
-            <label>Referencia Wave / Orange Money</label>
+            <label>Referencia del pago</label>
             <input id="of-pay-ref" value="${esc(o.payment_ref || '')}" placeholder="Ej: WV-883421" />
           </div>
           <div class="field full" style="display:flex;flex-direction:row;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0;">
@@ -1049,29 +1076,36 @@
     });
   }
 
-  // ─── 5. Delivery Zones ───────────────────────────────────────
+  // ─── 5. Delivery Zones & payment methods ─────────────────────
   async function renderZones() {
     const data = await api('/api/admin/zones');
+    await loadPaymentMethods().catch(() => {});
     state.zones = data.zones || [];
     const content = document.getElementById('admin-content');
     content.innerHTML = `
       ${statRow([
         ['Zonas', state.zones.length],
         ['Envío desde', state.zones.length ? esc(fcfa(Math.min(...state.zones.map((z) => z.fee_xof)))) : '—'],
+        ['Métodos de pago', state.paymentMethods.filter((m) => m.is_active).length],
       ])}
       <div class="panel">
         <div class="panel-head">
-          <h3>Zonas y tarifas de envío (FCFA)</h3>
+          <div class="panel-title">
+            <h3>Zonas y tarifas de envío (FCFA)</h3>
+            <small>El cliente elige su país entre todos los países del mundo (con bandera) y solo ve las zonas de envío y los métodos de pago disponibles en ese país.</small>
+          </div>
           <button type="button" class="btn btn-primary" id="new-zone-btn">+ Añadir zona</button>
         </div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Zona</th><th>Barrios / Ciudades</th><th>Coste</th><th>Gratis desde</th><th>Plazo</th><th>Acciones</th></tr></thead>
+            <thead><tr><th>Zona</th><th>País</th><th>Barrios / Ciudades</th><th>Coste</th><th>Gratis desde</th><th>Plazo</th><th>Acciones</th></tr></thead>
             <tbody>
-              ${state.zones
+              ${state.zones.length
+                ? state.zones
                 .map(
                   (z) => `<tr>
                     <td><strong>${esc(z.name)}</strong></td>
+                    <td><span class="zone-country">${adminFlag(z.country_code)} ${esc(adminCountryName(z.country_code || 'SN'))}</span></td>
                     <td style="font-size:0.82rem;color:var(--muted);max-width:260px;">${esc(z.areas)}</td>
                     <td><strong>${esc(fcfa(z.fee_xof))}</strong></td>
                     <td>${z.free_above_xof ? esc(fcfa(z.free_above_xof)) : '—'}</td>
@@ -1084,7 +1118,8 @@
                     </td>
                   </tr>`
                 )
-                .join('')}
+                .join('')
+                : '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:24px;">Aún no hay zonas de envío.</td></tr>'}
             </tbody>
           </table>
         </div>
@@ -1102,49 +1137,155 @@
         renderZones();
       })
     );
-    await renderMarkets(content);
+    renderPayments(content);
   }
 
-  async function renderMarkets(content) {
-    const { countries, payments } = await api('/api/admin/markets');
-    const labels = { wave: 'Wave', orange_money: 'Orange Money', cod: 'Contra entrega' };
-    const row = (c) => `<tr data-country>
-      <td><input class="cell-input code" data-k="code" maxlength="2" value="${esc(c.code || '')}" placeholder="SN" aria-label="Código de país" /></td>
-      <td><input class="cell-input" data-k="name" value="${esc(c.name || '')}" placeholder="Nombre del país" aria-label="País" /></td>
-      <td><input class="cell-input currency" data-k="currency" maxlength="3" value="${esc(c.currency || '')}" placeholder="XOF" aria-label="Moneda" /></td>
-      <td><label class="cell-check"><input data-k="active" type="checkbox" ${c.active ? 'checked' : ''} aria-label="País activo" /></label></td></tr>`;
+  function renderPayments(content) {
+    const methods = state.paymentMethods;
+    const countryCell = (m) => {
+      if (!m.countries.length) return '<span class="pill pill-navy">Todos los países</span>';
+      const shown = m.countries.slice(0, 4);
+      const names = shown.map((c) => adminCountryName(c)).join(', ');
+      return `<span class="pm-countries">${shown.map((c) => adminFlag(c)).join('')}<span>${esc(names)}${m.countries.length > shown.length ? ` +${m.countries.length - shown.length}` : ''}</span></span>`;
+    };
     const panel = document.createElement('div');
     panel.className = 'panel';
     panel.innerHTML = `
       <div class="panel-head">
         <div class="panel-title">
-          <h3>Países, monedas y pagos</h3>
-          <small>Los precios y cobros siguen en FCFA: la moneda es informativa por ahora. Activa un país solo si vas a venderle y añade sus zonas de envío con el mismo código.</small>
+          <h3>Métodos de pago por país</h3>
+          <small>Añade cualquier método de pago que uses (Wave, Orange Money, efectivo, transferencia, PayPal, mobile money local…). Marca los países donde funciona o elige «Todos los países». El cliente solo ve los métodos disponibles en el país que elige.</small>
         </div>
-        <button type="button" class="btn btn-outline btn-sm" data-add>+ Añadir país</button>
+        <button type="button" class="btn btn-primary" data-add-payment>+ Añadir método de pago</button>
       </div>
-      <div class="table-wrap"><table class="market-table">
-        <thead><tr><th>Código</th><th>País</th><th>Moneda</th><th>Activo</th></tr></thead>
-        <tbody>${countries.map(row).join('')}</tbody>
-      </table></div>
-      <div class="pay-group">
-        <h4>Métodos de pago aceptados</h4>
-        <div class="pay-chips">${Object.entries(labels).map(([m, l]) => `<label class="pay-chip"><input type="checkbox" data-pay="${m}" ${payments[m] ? 'checked' : ''} /><span>${l}</span></label>`).join('')}</div>
-      </div>
-      <div class="panel-foot"><button type="button" class="btn btn-primary" data-save>Guardar</button></div>`;
+      ${methods.length
+        ? `<div class="table-wrap"><table>
+        <thead><tr><th>Método</th><th>Países</th><th>Referencia</th><th>Orden</th><th>Estado</th><th>Acciones</th></tr></thead>
+        <tbody>
+          ${methods
+            .map(
+              (m) => `<tr>
+                <td><div class="pm-name"><span class="pm-mono">${esc(adminInitials(m.name) || '•')}</span><div><strong>${esc(m.name_es || m.name)}</strong>${m.name_es && m.name_es !== m.name ? `<small>FR: ${esc(m.name)}</small>` : ''}${m.details_fr ? `<small>${esc(m.details_fr)}</small>` : ''}</div></div></td>
+                <td>${countryCell(m)}</td>
+                <td>${m.requires_ref ? '<span class="pm-tag">Sí</span>' : '<span class="pm-tag">No</span>'}</td>
+                <td>${m.sort_order}</td>
+                <td><span class="pill ${m.is_active ? 'pill-green' : 'pill-red'}">${m.is_active ? 'Activo' : 'Oculto'}</span></td>
+                <td>
+                  <div style="display:flex;gap:6px;">
+                    <button type="button" class="btn btn-outline btn-sm" data-edit-payment="${m.id}">Editar</button>
+                    <button type="button" class="btn btn-danger btn-sm" data-del-payment="${m.id}">Eliminar</button>
+                  </div>
+                </td>
+              </tr>`
+            )
+            .join('')}
+        </tbody>
+      </table></div>`
+        : '<p class="card-empty">No hay métodos de pago. Añade el primero para que los clientes puedan hacer pedidos.</p>'}
+    `;
     content.appendChild(panel);
-    panel.querySelector('[data-add]').addEventListener('click', () => panel.querySelector('tbody').insertAdjacentHTML('beforeend', row({})));
-    panel.querySelector('[data-save]').addEventListener('click', async () => {
-      const list = [...panel.querySelectorAll('[data-country]')].map((tr) => {
-        const get = (k) => tr.querySelector(`[data-k="${k}"]`);
-        return { code: get('code').value.trim().toUpperCase(), name: get('name').value.trim(), currency: get('currency').value.trim(), active: get('active').checked };
-      }).filter((c) => c.code || c.name);
-      const newMarkets = list.filter((c) => c.active && !countries.some((o) => o.code === c.code && o.active));
-      if (newMarkets.length && !confirm(`¿Confirmas que quieres vender en: ${newMarkets.map((c) => c.name).join(', ')}?`)) return;
+    panel.querySelector('[data-add-payment]').addEventListener('click', () => openPaymentModal(null));
+    panel.querySelectorAll('[data-edit-payment]').forEach((b) =>
+      b.addEventListener('click', () => openPaymentModal(methods.find((m) => m.id === Number(b.dataset.editPayment))))
+    );
+    panel.querySelectorAll('[data-del-payment]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        const m = methods.find((x) => x.id === Number(b.dataset.delPayment));
+        if (!m || !confirm(`¿Eliminar el método de pago "${m.name_es || m.name}"? Los pedidos antiguos conservarán su nombre.`)) return;
+        try {
+          await api(`/api/admin/payments/${b.dataset.delPayment}`, { method: 'DELETE' });
+          toast('Método de pago eliminado');
+          renderZones();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      })
+    );
+  }
+
+  function openPaymentModal(m) {
+    const isEdit = Boolean(m);
+    const selected = new Set(m?.countries || []);
+    const allCountries = selected.size === 0;
+    const countries = sortedCountries();
+    openModal(
+      isEdit ? 'Editar método de pago' : 'Nuevo método de pago',
+      `
+      <form id="payment-form">
+        <div class="form-grid">
+          <div class="field"><label>Nombre (FR) *</label><input id="pm-name" required maxlength="80" value="${esc(m?.name || '')}" placeholder="Ej: MTN Mobile Money" /></div>
+          <div class="field"><label>Nombre (ES)</label><input id="pm-name-es" maxlength="80" value="${esc(m?.name_es || '')}" /></div>
+          <div class="field"><label>Nombre (EN)</label><input id="pm-name-en" maxlength="80" value="${esc(m?.name_en || '')}" /></div>
+          <div class="field full">
+            <label>Países donde está disponible</label>
+            <label class="check-inline"><input type="checkbox" id="pm-all" ${allCountries ? 'checked' : ''} /> Todos los países</label>
+            <input id="pm-country-search" class="cell-input" placeholder="Buscar país…" ${allCountries ? 'disabled' : ''} style="margin-bottom:8px;max-width:320px;" />
+            <div class="country-checks ${allCountries ? 'disabled' : ''}" id="pm-countries">
+              ${countries.map((c) => `<label><input type="checkbox" value="${c.code}" ${selected.has(c.code) ? 'checked' : ''} />${adminFlag(c.code)}<span>${esc(c.name)}</span></label>`).join('')}
+            </div>
+            <small style="color:var(--muted);font-size:0.8rem;">Si desmarcas «Todos los países», elige al menos un país de la lista.</small>
+          </div>
+          <div class="field full"><label>Instrucciones de pago (FR)</label><textarea id="pm-details-fr" rows="2" maxlength="1000" placeholder="Ej: Envía {total} al 77 123 45 67 (SIDJONG) indicando la referencia {ref}.">${esc(m?.details_fr || '')}</textarea></div>
+          <div class="field full"><label>Instrucciones de pago (ES)</label><textarea id="pm-details-es" rows="2" maxlength="1000">${esc(m?.details_es || '')}</textarea></div>
+          <div class="field full"><label>Instrucciones de pago (EN)</label><textarea id="pm-details-en" rows="2" maxlength="1000">${esc(m?.details_en || '')}</textarea></div>
+          <div class="field full"><small style="color:var(--muted);font-size:0.8rem;">Se muestran en el checkout y en el email del cliente. Puedes usar {total} (importe del pedido), {ref} (número de pedido) y {method} (nombre del método). Si lo dejas vacío se usa el texto por defecto.</small></div>
+          <div class="field"><label>Orden</label><input id="pm-order" type="number" value="${esc(m?.sort_order ?? 10)}" /></div>
+          <div class="field full" style="flex-direction:row;gap:22px;flex-wrap:wrap;">
+            <label class="check-inline" style="margin:0;"><input type="checkbox" id="pm-ref" ${m?.requires_ref ? 'checked' : ''} /> Pedir referencia de pago al cliente</label>
+            <label class="check-inline" style="margin:0;"><input type="checkbox" id="pm-active" ${m ? (m.is_active ? 'checked' : '') : 'checked'} /> Visible en la tienda</label>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:8px;">
+          <button type="button" class="btn btn-outline" id="pm-cancel">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar método</button>
+        </div>
+      </form>`
+    );
+    const allBox = document.getElementById('pm-all');
+    const search = document.getElementById('pm-country-search');
+    const list = document.getElementById('pm-countries');
+    const checks = [...list.querySelectorAll('input[type="checkbox"]')];
+    allBox.addEventListener('change', () => {
+      const all = allBox.checked;
+      search.disabled = all;
+      list.classList.toggle('disabled', all);
+      if (all) checks.forEach((i) => { i.checked = false; });
+    });
+    search.addEventListener('input', () => {
+      const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      const q = fold(search.value.trim());
+      [...list.children].forEach((label) => {
+        const box = label.querySelector('input');
+        const name = fold(label.querySelector('span').textContent);
+        label.style.display = !q || name.includes(q) || box.value.toLowerCase().includes(q) ? '' : 'none';
+      });
+    });
+    document.getElementById('pm-cancel').addEventListener('click', closeModal);
+    document.getElementById('payment-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const all = allBox.checked;
+      const selectedCountries = all ? [] : checks.filter((i) => i.checked).map((i) => i.value);
+      if (!all && !selectedCountries.length) {
+        toast('Marca al menos un país o elige «Todos los países»', true);
+        return;
+      }
+      const payload = {
+        name: document.getElementById('pm-name').value.trim(),
+        name_es: document.getElementById('pm-name-es').value.trim(),
+        name_en: document.getElementById('pm-name-en').value.trim(),
+        details_fr: document.getElementById('pm-details-fr').value.trim(),
+        details_es: document.getElementById('pm-details-es').value.trim(),
+        details_en: document.getElementById('pm-details-en').value.trim(),
+        countries: selectedCountries,
+        requires_ref: document.getElementById('pm-ref').checked,
+        is_active: document.getElementById('pm-active').checked,
+        sort_order: Number(document.getElementById('pm-order').value || 0),
+      };
       try {
-        const chosen = Object.fromEntries([...panel.querySelectorAll('[data-pay]')].map((i) => [i.dataset.pay, i.checked]));
-        await api('/api/admin/markets', { method: 'PUT', body: JSON.stringify({ countries: list, payments: chosen }) });
-        toast('Configuración guardada');
+        if (isEdit) await api(`/api/admin/payments/${m.id}`, { method: 'PUT', body: JSON.stringify(payload) });
+        else await api('/api/admin/payments', { method: 'POST', body: JSON.stringify(payload) });
+        toast('Método de pago guardado. La tienda ya lo muestra.');
+        closeModal();
         renderZones();
       } catch (err) {
         toast(err.message, true);
@@ -1154,6 +1295,7 @@
 
   function openZoneModal(z) {
     const isEdit = Boolean(z);
+    const zoneCountry = z?.country_code || 'SN';
     openModal(
       isEdit ? 'Editar zona de envío' : 'Nueva zona de envío',
       `
@@ -1168,7 +1310,9 @@
           <div class="field"><label>Plazo estimado (FR)</label><input id="zf-time" value="${esc(z?.estimated_time || '')}" placeholder="2h à 4h" /></div>
           <div class="field"><label>Plazo estimado (ES)</label><input id="zf-time-es" value="${esc(z?.estimated_time_es || '')}" placeholder="2h a 4h" /></div>
           <div class="field"><label>Plazo estimado (EN)</label><input id="zf-time-en" value="${esc(z?.estimated_time_en || '')}" /></div>
-          <div class="field"><label>País (código, p. ej. SN)</label><input id="zf-country" maxlength="2" value="${esc(z?.country_code || 'SN')}" /></div>
+          <div class="field"><label>País</label><select id="zf-country">
+            ${sortedCountries().map((c) => `<option value="${c.code}" ${c.code === zoneCountry ? 'selected' : ''}>${esc(c.name)} (${c.code})</option>`).join('')}
+          </select></div>
           <div class="field"><label>Orden</label><input id="zf-order" type="number" value="${esc(z?.sort_order ?? 1)}" /></div>
         </div>
         <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:8px;">
@@ -1219,7 +1363,7 @@
           <div class="pending-head">
             <div class="pending-id">
               <strong>${esc(o.order_number)}</strong>
-              <small>${esc((o.created_at || '').slice(0, 16))} · ${esc(PAY_METHOD_LABELS[o.payment_method] || o.payment_method)}</small>
+              <small>${esc((o.created_at || '').slice(0, 16))} · ${esc(payName(o.payment_method, o.payment_method_name))}</small>
             </div>
             <strong class="pending-total">${esc(fcfa(o.total_xof))}</strong>
           </div>
@@ -1360,9 +1504,9 @@
           <div class="field"><label>Email de contacto</label><input name="email" value="${esc(s.email || '')}" /></div>
           <div class="field"><label>Email para avisos de pedidos</label><input name="order_email" type="email" value="${esc(s.order_email || '')}" placeholder="${esc(s.email || 'contacto@sidjong.sn')}" /></div>
           <div class="field"><label>Horario (FR)</label><input name="hours_fr" value="${esc(s.hours_fr || '')}" /></div>
-          <div class="field"><label>Número Wave Senegal</label><input name="wave_number" value="${esc(s.wave_number || '')}" /></div>
+          <div class="field"><label>Número Wave (instrucción de pago Wave)</label><input name="wave_number" value="${esc(s.wave_number || '')}" /></div>
           <div class="field"><label>Titular cuenta Wave</label><input name="wave_name" value="${esc(s.wave_name || '')}" /></div>
-          <div class="field"><label>Número Orange Money</label><input name="orange_money_number" value="${esc(s.orange_money_number || '')}" /></div>
+          <div class="field"><label>Número Orange Money (instrucción de pago Orange Money)</label><input name="orange_money_number" value="${esc(s.orange_money_number || '')}" /></div>
           <div class="field"><label>Código USSD Orange Money</label><input name="orange_money_code" value="${esc(s.orange_money_code || '')}" /></div>
           <div class="field"><label>Instagram (enlace)</label><input name="instagram_url" type="url" value="${esc(s.instagram_url || '')}" placeholder="https://www.instagram.com/..." /></div>
           <div class="field"><label>TikTok (enlace)</label><input name="tiktok_url" type="url" value="${esc(s.tiktok_url || '')}" placeholder="https://www.tiktok.com/@..." /></div>

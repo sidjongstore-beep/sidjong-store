@@ -68,18 +68,24 @@ Productos, pedidos y ajustes no se borran.
 - **Novedades y destacados:** marca **Novedad** o **Destacado** en el producto.
 - **Anuncios:** cambia la barra promocional en `Ajustes y seguridad`. No hay códigos de descuento.
 
-### 🌍 Países, monedas y pagos (al final de `Zonas de envío`)
-- Activa o desactiva **Wave**, **Orange Money** y **contra entrega**.
-- Para preparar un país: añade su código (2 letras), nombre y moneda (3 letras). Después crea sus zonas de envío con el mismo código. Actívalo solo cuando hayas decidido vender allí.
-- Los precios y cobros siguen en **FCFA**: la moneda es informativa. Antes de activar otro país, revisa también los textos que mencionan Senegal y el formato de teléfono y dirección.
-- Un método de pago nuevo requiere un programador.
+### 🌍 Países, zonas de envío y métodos de pago (`Zonas y pagos`)
+- **Todos los países del mundo están disponibles para el cliente, con su bandera.** Elige su país en la barra superior de la tienda (o en el menú del móvil y en el checkout) y la tienda le muestra solo las zonas de envío y los métodos de pago de ese país.
+- **Zonas de envío:** cada zona pertenece a un país. Pulsa **+ Añadir zona**, elige el país en la lista, el coste y el plazo. Si un país no tiene zonas, el cliente ve «Entrega aún no disponible en este país» y un botón para escribir por WhatsApp.
+- **Métodos de pago por país:** al final de `Zonas y pagos` pulsa **+ Añadir método de pago**.
+  1. Escribe el nombre en francés (principal), español e inglés.
+  2. Marca los países donde funciona o elige **Todos los países**.
+  3. Escribe las instrucciones de pago (se muestran en el checkout y en el email del cliente). Puedes usar `{total}` (importe del pedido), `{ref}` (número de pedido) y `{method}` (nombre del método).
+  4. Marca **Pedir referencia de pago al cliente** si es una transferencia o mobile money, y deja **Visible en la tienda** activado.
+- Sirve para cualquier método del mundo: Wave, Orange Money, contra entrega, MTN Mobile Money, Moov Money, transferencia bancaria, PayPal, etc. Puedes editar, ocultar o eliminar cualquier método cuando quieras; los pedidos antiguos conservan el nombre del método con el que se pagaron.
+- **Wave**, **Orange Money** y **contra entrega** ya vienen creados para Senegal. Los números de Wave y Orange Money de `Ajustes y seguridad` se usan en las instrucciones de esos dos métodos cuando no escribes instrucciones propias.
+- Los precios y cobros siguen en **FCFA**.
 
 ### 🧾 Gestionar pedidos (`Pedidos`)
 - Verás cada pedido con su número único (`SDJ-...`), cliente, zona de Senegal, dirección, método de pago y total recalculado de forma segura por el servidor.
 - Pulsa **Gestionar** para actualizar:
   - **Estado del pedido:** Pendiente → Confirmado → En preparación → Enviado → Entregado / Cancelado.
   - **Estado del pago:** Pendiente / Pagado / Fallido / Reembolsado.
-  - **Referencia Wave / Orange Money.**
+  - **Referencia del pago.**
 - Al **cancelar** un pedido, sus artículos vuelven al stock. Si lo reactivas, se descuentan de nuevo (solo si hay unidades suficientes).
 - Los pedidos que siguen en **Pendiente** y sin pagar después de **48 horas** se cancelan solos y su stock vuelve a la tienda. Para conservar un pedido (por ejemplo, uno contra entrega que vas a enviar), cámbialo a **Confirmado** o marca el pago como **Pagado**.
 - Usa el botón verde **WhatsApp al cliente** para abrir un chat directo con el mensaje ya preparado.
