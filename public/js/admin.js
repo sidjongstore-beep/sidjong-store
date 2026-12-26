@@ -997,7 +997,7 @@
       ])}
       <div class="panel">
         <div class="panel-head">
-          <h3>Zonas y tarifas de envío en Senegal (FCFA)</h3>
+          <h3>Zonas y tarifas de envío (FCFA)</h3>
           <button type="button" class="btn btn-primary" id="new-zone-btn">+ Añadir zona</button>
         </div>
         <div class="table-wrap">
@@ -1038,6 +1038,47 @@
         renderZones();
       })
     );
+    await renderMarkets(content);
+  }
+
+  async function renderMarkets(content) {
+    const { countries, payments } = await api('/api/admin/markets');
+    const labels = { wave: 'Wave', orange_money: 'Orange Money', cod: 'Contra entrega' };
+    const row = (c) => `<tr data-country>
+      <td><input data-k="code" maxlength="2" size="3" value="${esc(c.code || '')}" /></td>
+      <td><input data-k="name" value="${esc(c.name || '')}" /></td>
+      <td><input data-k="currency" maxlength="3" size="4" value="${esc(c.currency || '')}" /></td>
+      <td><input data-k="active" type="checkbox" ${c.active ? 'checked' : ''} /></td></tr>`;
+    const panel = document.createElement('div');
+    panel.className = 'panel';
+    panel.innerHTML = `
+      <div class="panel-head"><div><h3>Países, monedas y pagos</h3>
+        <small style="color:var(--muted);">Los precios y cobros siguen en FCFA: la moneda es informativa por ahora. Activa un país solo si vas a venderle y añade sus zonas de envío con el mismo código.</small></div></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Código</th><th>País</th><th>Moneda</th><th>Activo</th></tr></thead>
+        <tbody>${countries.map(row).join('')}</tbody>
+      </table></div>
+      <button type="button" class="btn btn-outline btn-sm" data-add>+ Añadir país</button>
+      <div class="check-row">${Object.entries(labels).map(([m, l]) => `<label><input type="checkbox" data-pay="${m}" ${payments[m] ? 'checked' : ''} /> ${l}</label>`).join('')}</div>
+      <button type="button" class="btn btn-primary" data-save>Guardar</button>`;
+    content.appendChild(panel);
+    panel.querySelector('[data-add]').addEventListener('click', () => panel.querySelector('tbody').insertAdjacentHTML('beforeend', row({})));
+    panel.querySelector('[data-save]').addEventListener('click', async () => {
+      const list = [...panel.querySelectorAll('[data-country]')].map((tr) => {
+        const get = (k) => tr.querySelector(`[data-k="${k}"]`);
+        return { code: get('code').value.trim().toUpperCase(), name: get('name').value.trim(), currency: get('currency').value.trim(), active: get('active').checked };
+      }).filter((c) => c.code || c.name);
+      const newMarkets = list.filter((c) => c.active && !countries.some((o) => o.code === c.code && o.active));
+      if (newMarkets.length && !confirm(`¿Confirmas que quieres vender en: ${newMarkets.map((c) => c.name).join(', ')}?`)) return;
+      try {
+        const chosen = Object.fromEntries([...panel.querySelectorAll('[data-pay]')].map((i) => [i.dataset.pay, i.checked]));
+        await api('/api/admin/markets', { method: 'PUT', body: JSON.stringify({ countries: list, payments: chosen }) });
+        toast('Configuración guardada');
+        renderZones();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    });
   }
 
   function openZoneModal(z) {
@@ -1056,6 +1097,7 @@
           <div class="field"><label>Plazo estimado (FR)</label><input id="zf-time" value="${esc(z?.estimated_time || '')}" placeholder="2h à 4h" /></div>
           <div class="field"><label>Plazo estimado (ES)</label><input id="zf-time-es" value="${esc(z?.estimated_time_es || '')}" placeholder="2h a 4h" /></div>
           <div class="field"><label>Plazo estimado (EN)</label><input id="zf-time-en" value="${esc(z?.estimated_time_en || '')}" /></div>
+          <div class="field"><label>País (código, p. ej. SN)</label><input id="zf-country" maxlength="2" value="${esc(z?.country_code || 'SN')}" /></div>
           <div class="field"><label>Orden</label><input id="zf-order" type="number" value="${esc(z?.sort_order ?? 1)}" /></div>
         </div>
         <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:8px;">
@@ -1078,6 +1120,7 @@
         estimated_time_es: document.getElementById('zf-time-es').value.trim(),
         estimated_time_en: document.getElementById('zf-time-en').value.trim(),
         sort_order: Number(document.getElementById('zf-order').value || 0),
+        country_code: document.getElementById('zf-country').value.trim(),
       };
       if (isEdit) await api(`/api/admin/zones/${z.id}`, { method: 'PUT', body: JSON.stringify(payload) });
       else await api('/api/admin/zones', { method: 'POST', body: JSON.stringify(payload) });

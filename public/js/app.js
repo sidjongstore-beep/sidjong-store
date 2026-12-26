@@ -50,6 +50,8 @@
 
   const tr = (fr, es, en) => ({ fr, es, en })[state.lang];
 
+  const payOn = (method) => state.settings[`pay_${method}_enabled`] !== '0';
+
   function loc(obj, field) {
     if (!obj) return '';
     if (state.lang !== 'fr' && obj[`${field}_${state.lang}`]) return obj[`${field}_${state.lang}`];
@@ -713,7 +715,7 @@
           <div>
             <h2>${esc(t('payment_section'))}</h2>
             <div class="row-list">
-              ${['wave', 'om', 'cod'].map((k) => `<div class="row-item"><div><strong>${esc(t('pay_title_' + k))}</strong><small>${esc(t('pay_desc_' + k))}</small></div>${payLogo(k)}</div>`).join('')}
+              ${['wave', 'om', 'cod'].filter((k) => payOn(k === 'om' ? 'orange_money' : k)).map((k) => `<div class="row-item"><div><strong>${esc(t('pay_title_' + k))}</strong><small>${esc(t('pay_desc_' + k))}</small></div>${payLogo(k)}</div>`).join('')}
             </div>
           </div>
         </section>
@@ -1197,7 +1199,7 @@
               <section class="co-section">
                 <h2>${esc(t('payment_section'))}</h2>
                 <div class="row-list">
-                  ${[['wave', 'wave', 'Wave'], ['orange_money', 'om', 'Orange Money'], ['cod', 'cod', 'FCFA']].map(([value, k, tag], n) => `
+                  ${[['wave', 'wave', 'Wave'], ['orange_money', 'om', 'Orange Money'], ['cod', 'cod', 'FCFA']].filter(([value]) => payOn(value)).map(([value, k, tag], n) => `
                     <label class="radio-row">
                       <input type="radio" name="payment_method" value="${value}" ${n === 0 ? 'checked' : ''} />
                       <span class="grow"><strong>${esc(t('pay_title_' + k))}</strong></span>
@@ -1269,7 +1271,7 @@
     }
 
     updateCheckoutTotals();
-    updatePayInstructions('wave');
+    updatePayInstructions(root.querySelector('input[name="payment_method"]:checked')?.value || 'cod');
     root.querySelectorAll('input[name="zone"]').forEach((r) => r.addEventListener('change', updateCheckoutTotals));
     root.querySelectorAll('input[name="payment_method"]').forEach((r) => r.addEventListener('change', () => updatePayInstructions(r.value)));
 

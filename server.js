@@ -315,6 +315,17 @@ async function saveFeatured(id, body) {
   await db.prepare('UPDATE categories SET is_featured = ? WHERE id = ?').run(body.is_featured ? 1 : 0, id);
 }
 
+// Countries the owner has switched on (Senegal if nothing is configured)
+function activeCountries(settings) {
+  const list = safeJsonParse(settings.countries_json, []);
+  return new Set(list.length ? list.filter((c) => c.active).map((c) => c.code) : ['SN']);
+}
+
+async function saveCountry(id, body) {
+  const code = String(body.country_code || '').trim().toUpperCase();
+  if (/^[A-Z]{2}$/.test(code)) await db.prepare('UPDATE delivery_zones SET country_code = ? WHERE id = ?').run(code, id);
+}
+
 async function getSettingsMap() {
   const rows = await db.prepare('SELECT key, value FROM settings').all();
   const map = {};
@@ -404,7 +415,8 @@ async function handler(req, res) {
         .all())
         .map((z) => ({ ...z, is_active: Boolean(z.is_active) }));
 
-      return sendJson(res, 200, { settings, categories, delivery_zones: zones, collections: await getCollections(true) });
+      const open = activeCountries(settings);
+      return sendJson(res, 200, { settings, categories, delivery_zones: zones.filter((z) => open.has(z.country_code)), collections: await getCollections(true) });
     }
 
     if (pathname === '/api/categories' && method === 'GET') {
@@ -580,7 +592,9 @@ async function handler(req, res) {
       }
 
       const zone = await db.prepare('SELECT * FROM delivery_zones WHERE id = ? AND is_active = 1').get(zoneId || 0);
-      if (!zone) return sendError(res, 400, 'Please select a valid delivery zone in Senegal');
+      const market = await getSettingsMap();
+      if (!zone || !activeCountries(market).has(zone.country_code)) return sendError(res, 400, 'Please select a valid delivery zone');
+      if (market[`pay_${paymentMethod}_enabled`] === '0') return sendError(res, 400, 'This payment method is not available');
 
       // Recalculate totals strictly server-side inside transaction
       let orderResult;
@@ -1187,6 +1201,36 @@ async function handler(req, res) {
       return sendError(res, 405, 'Method not allowed');
     }
 
+    if (pathname === '/api/admin/markets') {
+      if (!(await requireAdmin(req, res))) return;
+      if (method === 'GET') {
+        const s = await getSettingsMap();
+        return sendJson(res, 200, {
+          countries: safeJsonParse(s.countries_json, []),
+          payments: Object.fromEntries([...VALID_PAYMENT_METHODS].map((m) => [m, s[`pay_${m}_enabled`] !== '0'])),
+        });
+      }
+      if (method === 'PUT') {
+        const body = await readJson(req);
+        const countries = (Array.isArray(body.countries) ? body.countries : []).map((c) => ({
+          code: String(c.code || '').trim().toUpperCase(), name: String(c.name || '').trim().slice(0, 60),
+          currency: String(c.currency || '').trim().toUpperCase(), active: Boolean(c.active),
+        }));
+        if (countries.some((c) => !/^[A-Z]{2}$/.test(c.code) || !c.name || !/^[A-Z]{3}$/.test(c.currency))) {
+          return sendError(res, 400, 'Cada país necesita código (2 letras), nombre y moneda (3 letras)');
+        }
+        const methods = [...VALID_PAYMENT_METHODS];
+        if (!countries.some((c) => c.active) || !methods.some((m) => body.payments?.[m])) {
+          return sendError(res, 400, 'Deja activo al menos un país y un método de pago');
+        }
+        const save = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value');
+        await save.run('countries_json', JSON.stringify(countries));
+        for (const m of methods) await save.run(`pay_${m}_enabled`, body.payments?.[m] ? '1' : '0');
+        return sendJson(res, 200, { ok: true });
+      }
+      return sendError(res, 405, 'Method not allowed');
+    }
+
     if (pathname === '/api/admin/zones' && method === 'GET') {
       const admin = await requireAdmin(req, res);
       if (!admin) return;
@@ -1218,6 +1262,7 @@ async function handler(req, res) {
           body.is_active === false ? 0 : 1
         );
       await saveEnglish('delivery_zones', info.lastInsertRowid, body, ['name', 'estimated_time']);
+      await saveCountry(info.lastInsertRowid, body);
       const created = await db.prepare('SELECT * FROM delivery_zones WHERE id = ?').get(info.lastInsertRowid);
       return sendJson(res, 201, { zone: { ...created, is_active: Boolean(created.is_active) } });
     }
@@ -1252,6 +1297,7 @@ async function handler(req, res) {
         id
       );
       await saveEnglish('delivery_zones', id, body, ['name', 'estimated_time']);
+      await saveCountry(id, body);
       const updated = await db.prepare('SELECT * FROM delivery_zones WHERE id = ?').get(id);
       return sendJson(res, 200, { zone: { ...updated, is_active: Boolean(updated.is_active) } });
     }

@@ -302,6 +302,21 @@ async function addCollections() {
   });
 }
 
+// Phase 4: markets and payment switches. Only Senegal starts active.
+async function addMarkets() {
+  const done = await db.prepare("SELECT 1 AS ok FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'delivery_zones' AND column_name = 'country_code'").get();
+  if (done) return;
+  await db.tx(async (t) => {
+    await t.exec('SELECT pg_advisory_xact_lock(727001)');
+    await t.exec("ALTER TABLE delivery_zones ADD COLUMN IF NOT EXISTS country_code TEXT NOT NULL DEFAULT 'SN'");
+    const defaults = {
+      countries_json: JSON.stringify([{ code: 'SN', name: 'Sénégal', currency: 'XOF', active: true }]),
+      pay_wave_enabled: '1', pay_orange_money_enabled: '1', pay_cod_enabled: '1',
+    };
+    for (const [key, value] of Object.entries(defaults)) await t.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING').run(key, value);
+  });
+}
+
 let ready;
 
 // Creates the tables and starting data the first time the store runs
@@ -321,6 +336,7 @@ function initDatabase() {
     });
     await addEnglish();
     await addCollections();
+    await addMarkets();
     await applyNewCategories();
     await replacePlaceholderSettings();
   })().catch((err) => {
