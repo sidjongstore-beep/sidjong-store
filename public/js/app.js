@@ -621,7 +621,7 @@
       ${socialLinks() ? `<div class="m-menu-social">${socialLinks()}</div>` : ''}
       <h4 class="m-menu-title">${esc(t('payment_section'))} · ${esc(countryLabel(state.country))}</h4>
       <div class="m-menu-pay">
-        ${methodsForCountry().map((m) => methodBadge(m)).join('')}
+        ${methodsForCountry().map((m) => methodBadgeOnDark(m)).join('')}
       </div>
       <div class="m-menu-foot">
         <div class="m-menu-lang">
@@ -697,9 +697,17 @@
   }
 
   const PAY_LOGOS = { wave: ['pay-wave.png', 'Wave'], om: ['pay-om.png', 'Orange Money'], cod: ['pay-cod.png', ''] };
+  const PAY_LOGOS_ON_DARK = { wave: 'pay-wave-dark.png', om: 'pay-om-dark.png' };
   const payLogo = (k) => (PAY_LOGOS[k] ? `<img class="pay-logo pay-logo-${k}" src="/assets/${PAY_LOGOS[k][0]}" alt="${PAY_LOGOS[k][1]}" />` : '');
   const payLogoFor = (code) => payLogo(BUILTIN_PAY_KEYS[code] || '');
+  const payLogoForOnDark = (code) => {
+    const k = BUILTIN_PAY_KEYS[code] || '';
+    return PAY_LOGOS_ON_DARK[k]
+      ? `<img class="pay-logo pay-logo-${k}" src="/assets/${PAY_LOGOS_ON_DARK[k]}" alt="${PAY_LOGOS[k][1]}" />`
+      : payLogo(k);
+  };
   const methodBadge = (m) => payLogoFor(m.code) || `<span class="pay-mono" aria-hidden="true">${esc(initialLetters(methodLabel(m)) || '•')}</span>`;
+  const methodBadgeOnDark = (m) => payLogoForOnDark(m.code) || methodBadge(m);
   const payStrip = () => {
     const methods = methodsForCountry().slice(0, 5);
     if (!methods.length) return '';
