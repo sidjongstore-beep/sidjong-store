@@ -1310,9 +1310,18 @@
           <div class="field"><label>Plazo estimado (FR)</label><input id="zf-time" value="${esc(z?.estimated_time || '')}" placeholder="2h à 4h" /></div>
           <div class="field"><label>Plazo estimado (ES)</label><input id="zf-time-es" value="${esc(z?.estimated_time_es || '')}" placeholder="2h a 4h" /></div>
           <div class="field"><label>Plazo estimado (EN)</label><input id="zf-time-en" value="${esc(z?.estimated_time_en || '')}" /></div>
-          <div class="field"><label>País</label><select id="zf-country">
-            ${sortedCountries().map((c) => `<option value="${c.code}" ${c.code === zoneCountry ? 'selected' : ''}>${esc(c.name)} (${c.code})</option>`).join('')}
-          </select></div>
+          <div class="field">
+            <label for="zf-country-btn">País</label>
+            <button type="button" id="zf-country-btn" class="country-select-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="zf-country-panel">
+              <span class="country-select-value" id="zf-country-value"></span>
+              ${window.icon('chevronDown', 16)}
+            </button>
+            <input type="hidden" id="zf-country" value="${esc(zoneCountry)}" />
+            <div class="country-select-panel hide" id="zf-country-panel">
+              <input type="search" id="zf-country-search" class="cell-input" placeholder="Buscar país…" autocomplete="off" aria-label="Buscar país" />
+              <div class="country-select-list" id="zf-country-list" role="listbox" aria-label="País"></div>
+            </div>
+          </div>
           <div class="field"><label>Orden</label><input id="zf-order" type="number" value="${esc(z?.sort_order ?? 1)}" /></div>
         </div>
         <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:8px;">
@@ -1321,6 +1330,63 @@
         </div>
       </form>`
     );
+    const countryInput = document.getElementById('zf-country');
+    const countryBtn = document.getElementById('zf-country-btn');
+    const countryValue = document.getElementById('zf-country-value');
+    const countryPanel = document.getElementById('zf-country-panel');
+    const countrySearch = document.getElementById('zf-country-search');
+    const countryList = document.getElementById('zf-country-list');
+    const countryOptions = sortedCountries();
+    const foldCountry = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const paintCountryValue = () => {
+      const current = countryOptions.find((c) => c.code === countryInput.value) || countryOptions[0];
+      countryValue.innerHTML = `${adminFlag(current.code)}<span>${esc(current.name)} (${current.code})</span>`;
+    };
+    const renderCountryOptions = (query = '') => {
+      const q = foldCountry(query.trim());
+      const matches = countryOptions.filter((c) => !q || foldCountry(c.name).includes(q) || c.code.toLowerCase().includes(q));
+      countryList.innerHTML = matches.length
+        ? matches.map((c) => `<button type="button" class="country-select-option${c.code === countryInput.value ? ' active' : ''}" role="option" aria-selected="${c.code === countryInput.value}" data-code="${c.code}">${adminFlag(c.code)}<span>${esc(c.name)}</span><code>${c.code}</code></button>`).join('')
+        : '<p class="country-select-empty">Ningún país coincide.</p>';
+    };
+    const closeCountryPanel = () => {
+      countryPanel.classList.add('hide');
+      countryBtn.setAttribute('aria-expanded', 'false');
+    };
+    const openCountryPanel = () => {
+      renderCountryOptions(countrySearch.value);
+      countryPanel.classList.remove('hide');
+      countryBtn.setAttribute('aria-expanded', 'true');
+      countrySearch.focus();
+    };
+    paintCountryValue();
+    countryBtn.addEventListener('click', () => {
+      if (countryPanel.classList.contains('hide')) openCountryPanel();
+      else closeCountryPanel();
+    });
+    countrySearch.addEventListener('input', () => renderCountryOptions(countrySearch.value));
+    countrySearch.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        countryList.querySelector('.country-select-option')?.click();
+      }
+    });
+    countryPanel.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        closeCountryPanel();
+        countryBtn.focus();
+      }
+    });
+    countryList.addEventListener('click', (e) => {
+      const opt = e.target.closest('[data-code]');
+      if (!opt) return;
+      countryInput.value = opt.dataset.code;
+      paintCountryValue();
+      countrySearch.value = '';
+      closeCountryPanel();
+      countryBtn.focus();
+    });
     document.getElementById('zf-cancel').addEventListener('click', closeModal);
     document.getElementById('zone-form').addEventListener('submit', async (e) => {
       e.preventDefault();
